@@ -2,109 +2,119 @@
 import { brand, flags } from '../lib/brand';
 import { copy, type Lang } from '../i18n';
 import DownloadCards from './DownloadCards.astro';
+import DeckMock from './DeckMock.astro';
+import StudioMock from './StudioMock.astro';
+import Icon from './Icon.astro';
 
 const { lang } = Astro.props as { lang: Lang };
 const t = copy[lang];
 const home = lang === 'es' ? '/' : '/en/';
 const guide = lang === 'es' ? '/guia-iphone/' : '/en/iphone-guide/';
 const isOn = (flag?: 'android' | 'multiPc' | 'usb') => (flag ? flags[flag] : true);
+
+const featureIcons = ['layers', 'cpu', 'grid', 'sliders', 'clipboard', 'folder', 'moon', 'monitor', 'phone', 'monitor', 'usb'];
+const facts = t.hero.terminal.split(' · ');
+const [titleBefore, titleAfter = ''] = t.hero.title.split(t.hero.highlight);
 ---
 
 <section class="relative overflow-hidden border-b border-line/60">
-  <div class="pointer-events-none absolute inset-0 grid-noise" aria-hidden="true"></div>
-  <div class="relative mx-auto grid max-w-6xl gap-12 px-5 pb-16 pt-14 lg:grid-cols-[1.05fr_0.95fr] lg:items-center lg:pb-24 lg:pt-20">
+  <div class="hero-glow" aria-hidden="true"></div>
+  <div class="dot-grid pointer-events-none absolute inset-0 opacity-40 [mask-image:radial-gradient(ellipse_70%_60%_at_60%_0%,#000_20%,transparent_100%)]" aria-hidden="true"></div>
+
+  <div class="relative mx-auto grid max-w-6xl gap-14 px-5 pb-16 pt-14 lg:grid-cols-[0.95fr_1.05fr] lg:items-center lg:gap-10 lg:pb-24 lg:pt-20">
     <div>
-      <p class="font-mono text-[11px] uppercase tracking-[0.22em] text-accent">{t.hero.eyebrow}</p>
-      <h1 class="mt-5 max-w-xl text-4xl font-semibold leading-[1.05] tracking-tight sm:text-5xl lg:text-[3.4rem]">
-        {t.hero.title}
+      <p class="eyebrow flex items-center gap-2.5">
+        <span class="live-dot" aria-hidden="true"></span>
+        {t.hero.eyebrow}
+      </p>
+
+      <h1 class="mt-6 max-w-xl text-[2.6rem] font-semibold leading-[1.03] tracking-[-0.035em] sm:text-[3.1rem] lg:text-[3.55rem]">
+        {titleBefore}<span class="text-accent">{t.hero.highlight}</span>{titleAfter}
       </h1>
-      <p class="mt-6 max-w-xl text-base leading-relaxed text-muted">{t.hero.lead}</p>
+
+      <p class="mt-6 max-w-xl text-[15px] leading-relaxed text-ink2 sm:text-base">{t.hero.lead}</p>
 
       <div class="mt-8 flex flex-wrap items-center gap-3">
-        <a href={`${home}#descargas`} class="glow rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-black transition-opacity hover:opacity-90">
+        <a href={`${home}#descargas`} class="btn-primary">
+          <Icon name="download" size={16} />
           {t.hero.primary}
         </a>
         {flags.android ? (
-          <a href={`${home}#descargas`} class="rounded-xl border border-line px-5 py-3 text-sm font-semibold transition-colors hover:border-muted/60">
+          <a href={`${home}#descargas`} class="btn-secondary">
+            <Icon name="phone" size={16} />
             {t.hero.secondary}
           </a>
         ) : (
-          <span class="cursor-not-allowed rounded-xl border border-line px-5 py-3 text-sm font-semibold text-muted">
+          <span class="btn-secondary cursor-not-allowed text-muted">
             {t.hero.secondary} · {t.hero.soon}
           </span>
         )}
-        <a href={guide} class="text-sm text-muted underline-offset-4 transition-colors hover:text-ink hover:underline">
+        <a href={guide} class="group inline-flex items-center gap-1.5 px-1 text-sm text-ink2 transition-colors hover:text-ink">
           {t.hero.iphone}
+          <Icon name="arrow" size={14} class="transition-transform group-hover:translate-x-0.5" />
         </a>
       </div>
 
-      <p class="mt-8 font-mono text-xs text-muted">
-        <span class="text-accent">$</span> {t.hero.terminal}
-      </p>
+      <ul class="mt-9 flex flex-col items-start gap-1.5 font-mono text-[11px] uppercase tracking-[0.14em] text-muted sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-5 sm:gap-y-2">
+        {facts.map((fact, index) => (
+          <li class="flex items-center gap-5">
+            {index > 0 && <span class="hidden h-1 w-1 rounded-full bg-line sm:block" aria-hidden="true"></span>}
+            {fact}
+          </li>
+        ))}
+      </ul>
     </div>
 
-    <div class="relative mx-auto w-full max-w-[560px]">
-      <div class="absolute -inset-6 -z-10 rounded-[3rem] bg-accent/10 blur-3xl"></div>
-      <figure class="rounded-[2rem] border border-line bg-panel p-2 shadow-2xl sm:p-3">
-        <picture>
-          <source
-            srcset="/screens/deck-560.avif 560w, /screens/deck-840.avif 840w, /screens/deck.avif 1120w"
-            sizes="(min-width: 1024px) 560px, calc(100vw - 40px)"
-            type="image/avif"
-          />
-          <source
-            srcset="/screens/deck-560.webp 560w, /screens/deck-840.webp 840w, /screens/deck.webp 1120w"
-            sizes="(min-width: 1024px) 560px, calc(100vw - 40px)"
-            type="image/webp"
-          />
-          <img
-            src="/screens/deck.png"
-            width="1120"
-            height="760"
-            alt={t.gallery.items[0].alt}
-            class="h-auto w-full rounded-[1.5rem] border border-line/80 bg-bg"
-            loading="eager"
-            fetchpriority="high"
-            decoding="async"
-          />
-        </picture>
-      </figure>
+    <div class="relative mx-auto w-full max-w-[600px] lg:max-w-none">
+      <div class="phone-glow" aria-hidden="true"></div>
+      <DeckMock lang={lang} view="home" class="relative" />
     </div>
   </div>
 </section>
 
-<section id="como-funciona" class="mx-auto max-w-6xl scroll-mt-20 px-5 py-20">
-  <h2 class="text-3xl font-semibold tracking-tight sm:text-4xl">{t.steps.title}</h2>
-  <p class="mt-3 max-w-2xl text-muted">{t.steps.lead}</p>
+<section id="como-funciona" class="mx-auto max-w-6xl scroll-mt-24 px-5 py-20">
+  <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <div>
+      <span class="rule" aria-hidden="true"></span>
+      <h2 class="mt-3 text-3xl font-semibold tracking-[-0.03em] sm:text-[2.6rem]">{t.steps.title}</h2>
+      <p class="mt-3 max-w-2xl text-ink2">{t.steps.lead}</p>
+    </div>
+  </div>
+
   <ol class="mt-10 grid gap-4 md:grid-cols-3">
     {t.steps.items.map((step) => (
       <li class="card p-6">
-        <span class="font-mono text-xs text-accent">{step.n}</span>
-        <h3 class="mt-3 text-lg font-semibold">{step.title}</h3>
-        <p class="mt-2 text-sm leading-relaxed text-muted">{step.body}</p>
+        <span class="keycap inline-grid h-11 w-11 place-items-center font-mono text-sm text-accent">{step.n}</span>
+        <h3 class="mt-5 text-lg font-semibold tracking-[-0.01em]">{step.title}</h3>
+        <p class="mt-2 text-sm leading-relaxed text-ink2">{step.body}</p>
       </li>
     ))}
   </ol>
 </section>
 
-<section id="funciones" class="scroll-mt-20 border-y border-line/60 bg-panel/30">
+<section id="funciones" class="scroll-mt-24 border-y border-line/60 bg-panel/40">
   <div class="mx-auto max-w-6xl px-5 py-20">
-    <h2 class="text-3xl font-semibold tracking-tight sm:text-4xl">{t.features.title}</h2>
-    <p class="mt-3 max-w-2xl text-muted">{t.features.lead}</p>
-    <ul class="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {t.features.items.map((feature) => {
+    <span class="rule" aria-hidden="true"></span>
+    <h2 class="mt-3 text-3xl font-semibold tracking-[-0.03em] sm:text-[2.6rem]">{t.features.title}</h2>
+    <p class="mt-3 max-w-2xl text-ink2">{t.features.lead}</p>
+
+    <ul class="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {t.features.items.map((feature, index) => {
         const on = isOn(feature.flag);
         return (
-          <li class="card p-5">
+          <li class="card group p-5 transition-colors hover:border-elevated">
             <div class="flex items-start justify-between gap-3">
-              <h3 class="font-semibold leading-snug">{feature.title}</h3>
+              <span class="keycap grid h-9 w-9 place-items-center text-ink2 transition-colors group-hover:text-accent">
+                <Icon name={featureIcons[index] ?? 'grid'} size={17} />
+              </span>
               {!on && (
-                <span class="shrink-0 rounded-full border border-line px-2 py-0.5 font-mono text-[9px] uppercase tracking-wider text-muted">
+                <span class="rounded-full border border-line px-2 py-0.5 font-mono text-[9px] uppercase tracking-[0.14em] text-muted">
                   {t.features.soon}
                 </span>
               )}
             </div>
-            <p class="mt-2 text-sm leading-relaxed text-muted">{feature.body}</p>
+            <h3 class="mt-4 font-semibold leading-snug tracking-[-0.01em]">{feature.title}</h3>
+            <p class="mt-1.5 text-sm leading-relaxed text-ink2">{feature.body}</p>
           </li>
         );
       })}
@@ -113,152 +123,160 @@ const isOn = (flag?: 'android' | 'multiPc' | 'usb') => (flag ? flags[flag] : tru
 </section>
 
 <section class="mx-auto max-w-6xl px-5 py-20">
-  <h2 class="text-3xl font-semibold tracking-tight sm:text-4xl">{t.gallery.title}</h2>
-  <p class="mt-3 max-w-2xl text-muted">{t.gallery.lead}</p>
+  <span class="rule" aria-hidden="true"></span>
+  <h2 class="mt-3 text-3xl font-semibold tracking-[-0.03em] sm:text-[2.6rem]">{t.gallery.title}</h2>
+  <p class="mt-3 max-w-2xl text-ink2">{t.gallery.lead}</p>
+
   <div class="mt-10 grid gap-4 md:grid-cols-12">
-    <figure class="card overflow-hidden md:col-span-7">
-      <picture>
-        <source
-          srcset="/screens/deck-560.avif 560w, /screens/deck-840.avif 840w, /screens/deck.avif 1120w"
-          sizes="(min-width: 768px) 640px, calc(100vw - 40px)"
-          type="image/avif"
-        />
-        <source
-          srcset="/screens/deck-560.webp 560w, /screens/deck-840.webp 840w, /screens/deck.webp 1120w"
-          sizes="(min-width: 768px) 640px, calc(100vw - 40px)"
-          type="image/webp"
-        />
-        <img
-          src="/screens/deck.png"
-          width="1120"
-          height="760"
-          alt={t.gallery.items[0].alt}
-          class="h-auto w-full border-b border-line/60"
-          loading="lazy"
-          decoding="async"
-        />
-      </picture>
-      <figcaption class="p-5">
-        <span class="font-mono text-xs text-accent">01</span>
-        <h3 class="mt-2 text-lg font-semibold">{t.gallery.items[0].title}</h3>
-        <p class="mt-2 text-sm leading-relaxed text-muted">{t.gallery.items[0].body}</p>
+    <figure class="card flex flex-col overflow-hidden md:col-span-7">
+      <div class="flex flex-1 items-center justify-center bg-bg/70 px-5 py-8 sm:px-8 sm:py-10">
+        <DeckMock lang={lang} view="home" class="max-w-[520px]" />
+      </div>
+      <figcaption class="border-t border-line/70 p-5">
+        <span class="font-mono text-[11px] text-accent">01</span>
+        <h3 class="mt-2 text-lg font-semibold tracking-[-0.01em]">{t.gallery.items[0].title}</h3>
+        <p class="mt-1.5 text-sm leading-relaxed text-ink2">{t.gallery.items[0].body}</p>
       </figcaption>
     </figure>
 
     <figure class="card flex flex-col overflow-hidden md:col-span-5">
-      <div class="flex flex-1 items-center justify-center bg-bg/50 p-5">
-        <picture>
-          <source
-            srcset="/screens/deck-vertical-360.avif 360w, /screens/deck-vertical.avif 720w"
-            sizes="(min-width: 768px) 240px, 50vw"
-            type="image/avif"
-          />
-          <source
-            srcset="/screens/deck-vertical-360.webp 360w, /screens/deck-vertical.webp 720w"
-            sizes="(min-width: 768px) 240px, 50vw"
-            type="image/webp"
-          />
-          <img
-            src="/screens/deck-vertical.png"
-            width="720"
-            height="1280"
-            alt={t.gallery.items[1].alt}
-            class="h-auto max-h-[420px] w-auto max-w-full rounded-[1.4rem] border border-line/80"
-            loading="lazy"
-            decoding="async"
-          />
-        </picture>
+      <div class="flex flex-1 items-center justify-center bg-bg/70 px-5 py-8">
+        <DeckMock lang={lang} view="keys" class="max-w-[420px]" />
       </div>
-      <figcaption class="p-5">
-        <span class="font-mono text-xs text-accent">02</span>
-        <h3 class="mt-2 text-lg font-semibold">{t.gallery.items[1].title}</h3>
-        <p class="mt-2 text-sm leading-relaxed text-muted">{t.gallery.items[1].body}</p>
+      <figcaption class="border-t border-line/70 p-5">
+        <span class="font-mono text-[11px] text-accent">02</span>
+        <h3 class="mt-2 text-lg font-semibold tracking-[-0.01em]">{t.gallery.items[1].title}</h3>
+        <p class="mt-1.5 text-sm leading-relaxed text-ink2">{t.gallery.items[1].body}</p>
       </figcaption>
     </figure>
 
-    <figure class="card overflow-hidden md:col-span-12">
-      <picture>
-        <source
-          srcset="/screens/panel-720.avif 720w, /screens/panel.avif 1440w"
-          sizes="(min-width: 1200px) 1120px, calc(100vw - 40px)"
-          type="image/avif"
-        />
-        <source
-          srcset="/screens/panel-720.webp 720w, /screens/panel.webp 1440w"
-          sizes="(min-width: 1200px) 1120px, calc(100vw - 40px)"
-          type="image/webp"
-        />
-        <img
-          src="/screens/panel.png"
-          width="1440"
-          height="900"
-          alt={t.gallery.items[2].alt}
-          class="h-auto w-full border-b border-line/60"
-          loading="lazy"
-          decoding="async"
-        />
-      </picture>
-      <figcaption class="p-5">
-        <span class="font-mono text-xs text-accent">03</span>
-        <h3 class="mt-2 text-lg font-semibold">{t.gallery.items[2].title}</h3>
-        <p class="mt-2 text-sm leading-relaxed text-muted">{t.gallery.items[2].body}</p>
+    <figure class="card md:col-span-12 overflow-hidden">
+      <div class="bg-bg/70 p-3 sm:p-6">
+        <StudioMock lang={lang} />
+      </div>
+      <figcaption class="border-t border-line/70 p-5">
+        <span class="font-mono text-[11px] text-accent">03</span>
+        <h3 class="mt-2 text-lg font-semibold tracking-[-0.01em]">{t.gallery.items[2].title}</h3>
+        <p class="mt-1.5 text-sm leading-relaxed text-ink2">{t.gallery.items[2].body}</p>
       </figcaption>
     </figure>
   </div>
 </section>
 
-<section id="privacidad" class="scroll-mt-20 border-y border-line/60 bg-panel/30">
-  <div class="mx-auto max-w-6xl px-5 py-20">
-    <h2 class="text-3xl font-semibold tracking-tight sm:text-4xl">{t.privacy.title}</h2>
-    <p class="mt-4 max-w-3xl text-lg text-ink">{t.privacy.lead}</p>
-    <div class="mt-10 grid gap-4 md:grid-cols-3">
+<section id="privacidad" class="scroll-mt-24 border-y border-line/60 bg-panel/40">
+  <div class="relative mx-auto max-w-6xl px-5 py-20">
+    <span class="rule" aria-hidden="true"></span>
+    <h2 class="mt-3 max-w-2xl text-2xl font-semibold tracking-[-0.02em] sm:text-[2rem]">{t.privacy.lead}</h2>
+
+    <div class="mt-10 grid gap-3 md:grid-cols-3">
       {t.privacy.points.map((point) => (
         <article class="card p-5">
-          <h3 class="font-semibold">{point.title}</h3>
-          <p class="mt-2 text-sm leading-relaxed text-muted">{point.body}</p>
+          <span class="keycap grid h-9 w-9 place-items-center text-ok">
+            <Icon name="shield" size={17} />
+          </span>
+          <h3 class="mt-4 font-semibold">{point.title}</h3>
+          <p class="mt-1.5 text-sm leading-relaxed text-ink2">{point.body}</p>
         </article>
       ))}
     </div>
-    <p class="mt-6 max-w-3xl border-l-2 border-accent/50 pl-4 text-sm leading-relaxed text-muted">{t.privacy.note}</p>
+
+    <p class="mt-6 flex max-w-3xl gap-3 border-l-2 border-accent/60 pl-4 text-sm leading-relaxed text-muted">
+      {t.privacy.note}
+    </p>
   </div>
 </section>
 
 <DownloadCards lang={lang} />
 
-<section class="mx-auto max-w-6xl px-5 py-8">
-  <h2 class="text-2xl font-semibold tracking-tight">{t.requirements.title}</h2>
+<section class="mx-auto max-w-6xl px-5 pb-4">
+  <h2 class="text-xl font-semibold tracking-[-0.01em]">{t.requirements.title}</h2>
   <ul class="mt-5 grid gap-3 md:grid-cols-3">
     {t.requirements.items.map((item) => (
-      <li class="card px-4 py-3 text-sm text-muted">{item}</li>
+      <li class="card flex items-start gap-3 px-4 py-3.5 text-sm text-ink2">
+        <Icon name="check" size={15} class="mt-0.5 shrink-0 text-ok" />
+        {item}
+      </li>
     ))}
   </ul>
 </section>
 
-<section id="preguntas" class="mx-auto max-w-4xl scroll-mt-20 px-5 py-20">
-  <h2 class="text-3xl font-semibold tracking-tight sm:text-4xl">{t.faq.title}</h2>
-  <div class="mt-8 divide-y divide-line rounded-2xl border border-line">
+<section id="preguntas" class="mx-auto max-w-4xl scroll-mt-24 px-5 py-20">
+  <span class="rule" aria-hidden="true"></span>
+  <h2 class="mt-3 text-3xl font-semibold tracking-[-0.03em] sm:text-[2.6rem]">{t.faq.title}</h2>
+
+  <div class="mt-8 divide-y divide-line/80 overflow-hidden rounded-card border border-line bg-panel/50">
     {t.faq.items.map((item) => (
-      <details class="group px-5 py-4">
-        <summary class="flex cursor-pointer list-none items-center justify-between gap-4 font-medium">
+      <details class="group px-5">
+        <summary class="flex cursor-pointer list-none items-center justify-between gap-4 py-4 font-medium marker:content-none">
           {item.q}
-          <span class="font-mono text-accent transition-transform group-open:rotate-45" aria-hidden="true">+</span>
+          <span class="relative grid h-5 w-5 shrink-0 place-items-center text-ink2 transition-colors group-open:text-accent" aria-hidden="true">
+            <span class="absolute h-px w-3 bg-current"></span>
+            <span class="absolute h-3 w-px bg-current transition-transform duration-200 group-open:rotate-90 group-open:opacity-0"></span>
+          </span>
         </summary>
-        <p class="mt-3 text-sm leading-relaxed text-muted">{item.a}</p>
+        <p class="pb-4 pr-8 text-sm leading-relaxed text-ink2">{item.a}</p>
       </details>
     ))}
   </div>
 </section>
 
-<section class="mx-auto max-w-6xl px-5 pb-8">
-  <div class="card flex flex-col items-start justify-between gap-5 p-6 sm:flex-row sm:items-center">
-    <div>
-      <h2 class="text-xl font-semibold">{t.openSource.title}</h2>
-      <p class="mt-2 max-w-2xl text-sm text-muted">{t.openSource.body}</p>
-    </div>
-    <div class="flex shrink-0 flex-wrap gap-2">
-      <a href={brand.repo} rel="noopener" class="rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-black hover:opacity-90">{t.openSource.cta}</a>
-      <a href={`${brand.repo}/blob/main/CONTRIBUTING.md`} rel="noopener" class="rounded-lg border border-line px-4 py-2.5 text-sm font-semibold hover:border-muted/60">{t.openSource.contribute}</a>
-      <a href={`${brand.repo}/blob/main/LICENSE`} rel="noopener" class="rounded-lg border border-line px-4 py-2.5 text-sm font-semibold hover:border-muted/60">{t.openSource.license}</a>
+<section class="mx-auto max-w-6xl px-5 pb-6">
+  <div class="card relative overflow-hidden p-7 sm:p-9">
+    <div class="cta-glow" aria-hidden="true"></div>
+    <div class="relative flex flex-col items-start justify-between gap-6 sm:flex-row sm:items-center">
+      <div>
+        <h2 class="text-xl font-semibold tracking-[-0.01em]">{t.openSource.title}</h2>
+        <p class="mt-2 max-w-2xl text-sm leading-relaxed text-ink2">{t.openSource.body}</p>
+      </div>
+      <div class="flex shrink-0 flex-wrap gap-2">
+        <a href={brand.repo} rel="noopener" class="btn-primary !py-2.5">
+          <Icon name="git" size={15} />
+          {t.openSource.cta}
+        </a>
+        <a href={`${brand.repo}/blob/main/CONTRIBUTING.md`} rel="noopener" class="btn-secondary !py-2.5">{t.openSource.contribute}</a>
+        <a href={`${brand.repo}/blob/main/LICENSE`} rel="noopener" class="btn-secondary !py-2.5">{t.openSource.license}</a>
+      </div>
     </div>
   </div>
 </section>
+
+<style>
+  .hero-glow {
+    position: absolute;
+    top: -18rem;
+    right: -10rem;
+    width: 46rem;
+    height: 46rem;
+    border-radius: 999px;
+    background: radial-gradient(circle, rgba(255, 122, 61, 0.16), rgba(255, 122, 61, 0) 62%);
+    pointer-events: none;
+  }
+  .phone-glow {
+    position: absolute;
+    inset: 8% -6% -12% -6%;
+    border-radius: 999px;
+    background: radial-gradient(ellipse at 50% 60%, rgba(255, 122, 61, 0.14), transparent 68%);
+    filter: blur(24px);
+    pointer-events: none;
+  }
+  .cta-glow {
+    position: absolute;
+    top: -8rem;
+    right: -4rem;
+    width: 26rem;
+    height: 26rem;
+    border-radius: 999px;
+    background: radial-gradient(circle, rgba(255, 122, 61, 0.12), transparent 65%);
+    pointer-events: none;
+  }
+  .live-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--color-ok);
+    box-shadow: 0 0 10px rgba(61, 219, 196, 0.7);
+  }
+  details summary::-webkit-details-marker {
+    display: none;
+  }
+</style>

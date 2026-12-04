@@ -9,6 +9,7 @@ export interface Copy {
   nav: { how: string; features: string; downloads: string; faq: string; repo: string; otherLang: string; otherLangHref: string };
   hero: {
     eyebrow: string;
+    highlight: string;
     title: string;
     lead: string;
     primary: string;
@@ -56,6 +57,7 @@ const rawCopy: Record<Lang, Copy> = {
     nav: { how: 'Cómo funciona', features: 'Funciones', downloads: 'Descargas', faq: 'Preguntas', repo: 'GitHub', otherLang: 'English', otherLangHref: '/en/' },
     hero: {
       eyebrow: 'Windows + Android + iPhone',
+      highlight: 'botonera',
       title: 'Tu celular, ahora es una botonera para tu PC.',
       lead:
         'Atajos, volumen, telemetría y textos rápidos en una grilla táctil que cambia sola según la app que tenés en primer plano. Todo por tu red local: sin nube, sin cuentas y sin telemetría.',
@@ -71,7 +73,7 @@ const rawCopy: Record<Lang, Copy> = {
       items: [
         { n: '01', title: 'Instalá en tu PC', body: 'El instalador deja el servidor andando y abre el panel de configuración en tu computadora.' },
         { n: '02', title: 'Escaneá el QR', body: 'Con el celular, abrí la dirección que muestra la PC y escaneá el código de emparejamiento de un solo uso.' },
-        { n: '03', title: 'Controlá tu PC', body: 'La botonera queda en tu celular. Cambiá de perfil, tocá botones y mirá la telemetría en vivo.' },
+        { n: '03', title: 'Controlá tu PC', body: 'La botonera queda en tu celular. Cambiá de modo, tocá botones y mirá la telemetría en vivo.' },
       ],
     },
     features: {
@@ -79,7 +81,7 @@ const rawCopy: Record<Lang, Copy> = {
       lead: 'Funciones que ya están en la versión publicada. Lo que falta se muestra como próximamente, sin promesas de más.',
       soon: 'Próximamente',
       items: [
-        { title: 'Perfiles que cambian solos', body: 'Detecta la app en primer plano y cambia la botonera: VS Code, Spotify, el navegador o un juego.' },
+        { title: 'Modos que cambian solos', body: 'Detecta la app en primer plano y cambia la botonera: VS Code, Spotify, el navegador o un juego.' },
         { title: 'Telemetría en vivo', body: 'CPU, GPU, memoria, red y temperatura con alertas cuando algo se calienta de más.' },
         { title: 'Botones con estado real', body: 'Mute, toggles y ajustes que reflejan lo que pasa en Windows, no un ícono decorativo.' },
         { title: 'Sliders de volumen', body: 'Volumen maestro y por aplicación, más cambio de salida de audio.' },
@@ -94,22 +96,22 @@ const rawCopy: Record<Lang, Copy> = {
     },
     gallery: {
       title: 'Mirá cómo se ve',
-      lead: 'Capturas de la botonera y del panel, con datos de demostración.',
+      lead: 'Vista de diseño de la interfaz: pantalla principal, botonera y panel de escritorio.',
       items: [
         {
+          title: 'La pantalla principal',
+          body: 'Widgets de música, reloj, mezclador y telemetría en una vista, con el modo activo a un toque.',
+          alt: 'Pantalla principal de VexaDeck en horizontal con el widget de música, el reloj, el mezclador y la barra de telemetría.',
+        },
+        {
           title: 'La botonera',
-          body: 'Botones grandes, telemetría arriba y navegación abajo. Todo cabe en una mano.',
-          alt: 'Botonera de VexaDeck en horizontal con botones de audio, captura y control, y telemetría de CPU, RAM, ping y red.',
+          body: 'Teclas grandes con luz inferior, cambio automático por app y telemetría minimalista abajo.',
+          alt: 'Botonera de VexaDeck con veinte teclas, dos encendidas en brasa, y telemetría de CPU, GPU, RAM y ping.',
         },
         {
-          title: 'En vertical',
-          body: 'El mismo deck se reacomoda solo cuando girás el teléfono.',
-          alt: 'Botonera de VexaDeck en vertical con una grilla de doce botones y telemetría en la parte superior.',
-        },
-        {
-          title: 'El panel en la PC',
-          body: 'Armá perfiles, botones y vistas previas desde el panel local, sin cuenta y sin nube.',
-          alt: 'Panel de configuración de VexaDeck en la PC con perfiles, grilla de botones y vista previa móvil.',
+          title: 'VexaDeck Studio',
+          body: 'Diseñá modos, pantallas y botoneras desde la ventana de escritorio, con vista previa del celular.',
+          alt: 'Ventana de VexaDeck Studio con la barra lateral, las pestañas de modos, el lienzo de widgets y el inspector de telemetría.',
         },
       ],
     },
@@ -228,6 +230,7 @@ const rawCopy: Record<Lang, Copy> = {
     nav: { how: 'How it works', features: 'Features', downloads: 'Downloads', faq: 'FAQ', repo: 'GitHub', otherLang: 'Español', otherLangHref: '/' },
     hero: {
       eyebrow: 'Windows + Android + iPhone',
+      highlight: 'macro deck',
       title: 'Your phone is now a macro deck for your PC.',
       lead:
         'Shortcuts, volume, telemetry and quick text on a touch grid that switches itself to match the app in focus. Everything over your local network: no cloud, no accounts, no telemetry.',
@@ -243,7 +246,7 @@ const rawCopy: Record<Lang, Copy> = {
       items: [
         { n: '01', title: 'Install on your PC', body: 'The installer keeps the server running and opens the configuration panel on your computer.' },
         { n: '02', title: 'Scan the QR', body: 'On your phone, open the address shown by the PC and scan the one-time pairing code.' },
-        { n: '03', title: 'Control your PC', body: 'The deck stays on your phone. Switch profiles, tap buttons and watch live telemetry.' },
+        { n: '03', title: 'Control your PC', body: 'The deck stays on your phone. Switch modes, tap buttons and watch live telemetry.' },
       ],
     },
     features: {
@@ -251,7 +254,7 @@ const rawCopy: Record<Lang, Copy> = {
       lead: 'Features that are already in the published version. Anything missing is shown as coming soon, no overpromising.',
       soon: 'Coming soon',
       items: [
-        { title: 'Profiles that switch themselves', body: 'Detects the app in focus and swaps the deck: VS Code, Spotify, the browser or a game.' },
+        { title: 'Modes that switch themselves', body: 'Detects the app in focus and swaps the deck: VS Code, Spotify, the browser or a game.' },
         { title: 'Live telemetry', body: 'CPU, GPU, memory, network and temperature with alerts when something runs hot.' },
         { title: 'Buttons with real state', body: 'Mute, toggles and settings that mirror Windows instead of a decorative icon.' },
         { title: 'Volume sliders', body: 'Master and per-app volume, plus audio output switching.' },
@@ -266,22 +269,22 @@ const rawCopy: Record<Lang, Copy> = {
     },
     gallery: {
       title: 'See how it looks',
-      lead: 'Deck and panel screenshots with demo data.',
+      lead: 'Design preview of the interface: home screen, deck and desktop panel.',
       items: [
         {
+          title: 'The home screen',
+          body: 'Music, clock, mixer and telemetry widgets in one view, with the active mode one tap away.',
+          alt: 'VexaDeck home screen in landscape with the music widget, clock, mixer and telemetry bar.',
+        },
+        {
           title: 'The deck',
-          body: 'Large buttons, telemetry up top and navigation at the bottom. It all fits in one hand.',
-          alt: 'VexaDeck deck in landscape with audio, capture and PC control buttons, plus CPU, RAM, ping and network telemetry.',
+          body: 'Large keycaps with underglow, automatic switching per app and a minimal telemetry bar.',
+          alt: 'VexaDeck deck with twenty keys, two of them lit in ember orange, and CPU, GPU, RAM and ping telemetry.',
         },
         {
-          title: 'Portrait',
-          body: 'The same deck rearranges itself when you rotate the phone.',
-          alt: 'VexaDeck deck in portrait with a twelve-button grid and telemetry across the top.',
-        },
-        {
-          title: 'The PC panel',
-          body: 'Build profiles, buttons and live previews from the local panel, with no account and no cloud.',
-          alt: 'VexaDeck configuration panel on the PC with profiles, button grid and phone preview.',
+          title: 'VexaDeck Studio',
+          body: 'Design modes, screens and decks from the desktop window, with a live phone preview.',
+          alt: 'VexaDeck Studio window with the sidebar, mode tabs, widget canvas and telemetry inspector.',
         },
       ],
     },

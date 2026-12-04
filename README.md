@@ -2,7 +2,7 @@
 
 Botonera macro local y monitor de telemetría por LAN para Windows. Convierte cualquier celular o tablet en un Stream Deck personal con cero dependencias en la nube y privacidad absoluta.
 
-![VexaDeck](VexaDeck-logo.png)
+![VexaDeck](docs/assets/vexadeck-logo.png)
 
 ## ✨ Características principales
 
@@ -76,9 +76,10 @@ VexaDeck/
 ├── web/                 # Frontend Móvil PWA (React, TypeScript, Vite, Tailwind)
 ├── mobile/              # App Android (Expo + módulo Kotlin vexadeck-net)
 ├── installer/           # Script Inno Setup 6 y build.ps1
-├── dist/                # Binarios de distribución e instaladores
-├── docs/                # Documentación técnica y arquitectura
-└── landing/             # Landing page promocional (HTML estático)
+├── website/             # Sitio oficial (Astro + Tailwind)
+├── design/               # Tokens, marca e inspiración visual
+├── docs/                # Documentación técnica, plan y arquitectura
+└── marketing/           # Material de lanzamiento
 ```
 
 ---
@@ -86,6 +87,7 @@ VexaDeck/
 ## 📖 Documentación adicional
 
 - [English Documentation (README.en.md)](README.en.md)
+- [Estado actual y plan v1 (docs/ESTADO-ACTUAL.md)](docs/ESTADO-ACTUAL.md)
 - [Arquitectura del Sistema (docs/ARQUITECTURA.md)](docs/ARQUITECTURA.md)
 - [Protocolo WebSocket y Seguridad (docs/PROTOCOLO.md)](docs/PROTOCOLO.md)
 - [Política de Seguridad (SECURITY.md)](SECURITY.md)

@@ -3,7 +3,8 @@
   "tagline": "Tu celular, ahora es una botonera para tu PC.",
   "repo": "https://github.com/8jnicolasj8/VexaDeck",
   "siteUrl": "https://vexadeck-app.netlify.app",
-  "accent": "#00FF9C",
-  "accentAlt": "#2D7BFF",
-  "bg": "#0A0C0F"
+  "accent": "#FF7A3D",
+  "accentAlt": "#3DDBC4",
+  "bg": "#0B0C0F",
+  "designSystem": "design/tokens.json"
 }

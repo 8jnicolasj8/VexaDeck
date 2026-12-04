@@ -1,0 +1,602 @@
+---
+import Icon from './Icon.astro';
+
+interface Props {
+  lang: 'es' | 'en';
+  view?: 'home' | 'keys';
+  class?: string;
+}
+
+const { lang, view = 'home', class: className = '' } = Astro.props;
+
+const labels = {
+  es: {
+    pc: 'PC-GAMER',
+    modes: ['Normal', 'Gaming', 'Creación'],
+    title: 'Midnight City',
+    artist: 'M83',
+    album: 'Hurry Up, We’re Dreaming',
+    clock: '21:47',
+    date: 'jue 4 dic',
+    general: 'General',
+    app: 'Programación',
+    cpu: 'CPU',
+    gpu: 'GPU',
+    ram: 'RAM',
+    ping: 'PING',
+    auto: 'AUTO',
+  },
+  en: {
+    pc: 'PC-GAMER',
+    modes: ['Normal', 'Gaming', 'Creation'],
+    title: 'Midnight City',
+    artist: 'M83',
+    album: 'Hurry Up, We’re Dreaming',
+    clock: '21:47',
+    date: 'Thu Dec 4',
+    general: 'Master',
+    app: 'Coding',
+    cpu: 'CPU',
+    gpu: 'GPU',
+    ram: 'RAM',
+    ping: 'PING',
+    auto: 'AUTO',
+  },
+}[lang];
+
+const keys = [
+  { icon: 'volume', label: lang === 'es' ? 'Silenciar' : 'Mute', on: true },
+  { icon: 'mic', label: lang === 'es' ? 'Micrófono' : 'Microphone' },
+  { icon: 'lock', label: lang === 'es' ? 'Bloquear' : 'Lock' },
+  { icon: 'capture', label: lang === 'es' ? 'Captura' : 'Capture' },
+  { icon: 'grid', label: 'OBS' },
+  { icon: 'spotify', label: 'Spotify' },
+  { icon: 'discord', label: 'Discord' },
+  { icon: 'terminal', label: 'Terminal' },
+  { icon: 'git', label: 'Git' },
+  { icon: 'box', label: 'Build' },
+  { icon: 'paste', label: lang === 'es' ? 'Pegar' : 'Paste' },
+  { icon: 'copy', label: lang === 'es' ? 'Copiar' : 'Copy' },
+  { icon: 'volume', label: lang === 'es' ? 'Volumen' : 'Volume' },
+  { icon: 'sliders', label: 'Audio out' },
+  { icon: 'plus', label: lang === 'es' ? 'Nueva pestaña' : 'New tab' },
+  { icon: 'settings', label: lang === 'es' ? 'Configuración' : 'Settings' },
+  { icon: 'folder', label: lang === 'es' ? 'Archivos' : 'Files' },
+  { icon: 'gamepad', label: lang === 'es' ? 'Jugar' : 'Play' },
+  { icon: 'power', label: lang === 'es' ? 'Apagar' : 'Shut down', on: true },
+  { icon: 'bolt', label: lang === 'es' ? 'Acción rápida' : 'Quick action' },
+];
+---
+
+<div class:list={['device', className]} data-view={view}>
+  <div class="bezel">
+    <div class="screen">
+      <div class="bar">
+        <span class="pc"><i class="pc-dot"></i>{labels.pc}</span>
+        <div class="modes" role="presentation">
+          {labels.modes.map((mode, index) => (
+            <span class:list={['mode', { on: view === 'home' ? index === 0 : index === 1 }]}>{mode}</span>
+          ))}
+        </div>
+        <div class="bar-right">
+          <Icon name="wifi" class="bar-icon" />
+          <span class="latency">12 ms</span>
+          <Icon name="chevron" class="bar-icon" />
+          <Icon name="settings" class="bar-icon" />
+        </div>
+      </div>
+
+      {view === 'home' ? (
+        <div class="body home">
+          <div class="np">
+            <div class="art" aria-hidden="true">
+              <span class="art-label">M83.</span>
+            </div>
+            <div class="np-body">
+              <p class="np-title">{labels.title}</p>
+              <p class="np-artist">{labels.artist}</p>
+              <p class="np-album">{labels.album}</p>
+              <div class="progress">
+                <div class="progress-track"><div class="progress-fill"></div></div>
+                <div class="progress-times"><span>2:14</span><span>4:03</span></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="np-controls">
+            <Icon name="shuffle" class="ctl" />
+            <Icon name="prev" class="ctl" />
+            <span class="play"><Icon name="pause" class="play-icon" /></span>
+            <Icon name="next" class="ctl" />
+            <Icon name="repeat" class="ctl" />
+          </div>
+
+          <div class="side">
+            <div class="tile clock">
+              <span class="clock-time metric">{labels.clock}</span>
+              <span class="clock-date">{labels.date}</span>
+            </div>
+            <div class="tile mixer">
+              <div class="fader">
+                <div class="rail"><div class="rail-fill" style="height:68%"></div><span class="knob" style="bottom:62%"></span></div>
+                <span class="fader-label">{labels.general}</span>
+              </div>
+              <div class="fader">
+                <div class="rail"><div class="rail-fill" style="height:46%"></div><span class="knob" style="bottom:40%"></span></div>
+                <span class="fader-label">Spotify</span>
+              </div>
+              <div class="fader">
+                <div class="rail"><div class="rail-fill" style="height:32%"></div><span class="knob" style="bottom:26%"></span></div>
+                <span class="fader-label">Discord</span>
+              </div>
+            </div>
+            <div class="tile appcard">
+              <span class="app-badge" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.2 3H9.4L3 6.7v10.6L9.4 21h7.8L21 6.7 17.2 3z" opacity=".18"/><path d="M16.4 4.2 9.9 7.9v8.2l6.5 3.7 4.2-2.4V6.6l-4.2-2.4zM9.9 9.6l4.3 2.4-4.3 2.5V9.6z"/></svg>
+              </span>
+              <span class="app-name">{labels.app}</span>
+              <i class="app-dot"></i>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div class="body keys">
+          <div class="auto-chip"><span>{labels.auto}</span><i>↔</i><span>VS Code</span></div>
+          <div class="keygrid">
+            {keys.map((key) => (
+              <div class:list={['deckkey', { on: key.on }]}>
+                <Icon name={key.icon} class="key-icon" />
+                <span class="key-label">{key.label}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div class="telemetry">
+        <div class="tel">
+          <div class="tel-line"><span class="tel-label">{labels.cpu}</span><span class="tel-value">34%</span><span class="tel-extra">61°</span></div>
+          <div class="tel-bar ok"><i style="width:34%"></i></div>
+        </div>
+        <div class="tel">
+          <div class="tel-line"><span class="tel-label">{labels.gpu}</span><span class="tel-value">52%</span><span class="tel-extra">67°</span></div>
+          <div class="tel-bar accent"><i style="width:52%"></i></div>
+        </div>
+        <div class="tel">
+          <div class="tel-line"><span class="tel-label">{labels.ram}</span><span class="tel-value">11.2 GB</span></div>
+          <div class="tel-bar accent"><i style="width:70%"></i></div>
+        </div>
+        <div class="tel">
+          <div class="tel-line"><span class="tel-label">{labels.ping}</span><span class="tel-value">12 ms</span></div>
+          <div class="tel-bar ok"><i style="width:12%"></i></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+  .device {
+    container-type: inline-size;
+    width: 100%;
+  }
+
+  .bezel {
+    padding: 1.1cqw;
+    border-radius: 4.2cqw;
+    border: 1px solid #353a45;
+    background: linear-gradient(160deg, #23262d, #0a0b0e 42%, #14161b);
+    box-shadow:
+      0 24px 60px -24px rgba(0, 0, 0, 0.85),
+      inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  }
+
+  .screen {
+    position: relative;
+    overflow: hidden;
+    border-radius: 3.2cqw;
+    border: 1px solid #1b1e25;
+    background: #0d0f13;
+    padding: 1.8cqw;
+    color: #eef0f4;
+  }
+
+  /* ---- top bar ---- */
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 1.6cqw;
+    font-size: 2.05cqw;
+  }
+  .pc {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.8cqw;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: #eef0f4;
+    white-space: nowrap;
+  }
+  .pc-dot {
+    width: 1.1cqw;
+    height: 1.1cqw;
+    border-radius: 999px;
+    background: #3ddbc4;
+    box-shadow: 0 0 1.4cqw rgba(61, 219, 196, 0.55);
+  }
+  .modes {
+    display: flex;
+    gap: 0.4cqw;
+    padding: 0.45cqw;
+    border-radius: 999px;
+    border: 1px solid #22262e;
+    background: #0a0b0e;
+  }
+  .mode {
+    padding: 0.75cqw 1.9cqw;
+    border-radius: 999px;
+    color: #a3abba;
+    white-space: nowrap;
+  }
+  .mode.on {
+    background: #ff7a3d;
+    color: #0b0c0f;
+    font-weight: 600;
+  }
+  .bar-right {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.9cqw;
+    color: #a3abba;
+  }
+  .bar-icon {
+    width: 2.5cqw;
+    height: 2.5cqw;
+  }
+  .latency {
+    font-family: var(--font-mono);
+    font-size: 1.7cqw;
+  }
+
+  /* ---- body ---- */
+  .body.home {
+    margin-top: 1.7cqw;
+    display: grid;
+    grid-template-columns: 1.32fr 1fr;
+    grid-template-rows: auto auto;
+    gap: 1.5cqw;
+  }
+  .body.home .side {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+
+  .np {
+    display: grid;
+    grid-template-columns: 11.4cqw 1fr;
+    gap: 1.9cqw;
+    min-height: 19.5cqw;
+    padding: 1.9cqw;
+    border-radius: 2.4cqw;
+    border: 1px solid #262a33;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0) 40%), #1c1f26;
+  }
+  .np-body {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .art {
+    aspect-ratio: 1;
+    border-radius: 1.4cqw;
+    background:
+      radial-gradient(circle at 30% 28%, rgba(255, 190, 120, 0.95), transparent 46%),
+      radial-gradient(circle at 72% 74%, rgba(255, 92, 178, 0.8), transparent 52%),
+      linear-gradient(150deg, #5b1c46, #1a0f2c 70%);
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding-bottom: 1cqw;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  }
+  .art-label {
+    font-family: var(--font-mono);
+    font-size: 2.3cqw;
+    font-weight: 600;
+    letter-spacing: -0.04em;
+    color: #fff7ef;
+  }
+  .np-title {
+    font-size: 2.9cqw;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+  .np-artist {
+    margin-top: 0.6cqw;
+    font-size: 2.1cqw;
+    color: #a3abba;
+  }
+  .np-album {
+    margin-top: 0.2cqw;
+    font-size: 1.85cqw;
+    color: #6c7482;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .progress {
+    margin-top: auto;
+    padding-top: 1.2cqw;
+  }
+  .progress-track {
+    height: 0.5cqw;
+    border-radius: 999px;
+    background: #2c313b;
+    overflow: hidden;
+  }
+  .progress-fill {
+    width: 53%;
+    height: 100%;
+    border-radius: 999px;
+    background: #ff7a3d;
+  }
+  .progress-times {
+    margin-top: 0.8cqw;
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--font-mono);
+    font-size: 1.5cqw;
+    color: #6c7482;
+  }
+
+  .np-controls {
+    grid-column: 1;
+    margin-top: 1.1cqw;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: #a3abba;
+    padding: 0 1.4cqw;
+  }
+  .ctl {
+    width: 2.7cqw;
+    height: 2.7cqw;
+  }
+  .play {
+    display: grid;
+    place-items: center;
+    width: 5.6cqw;
+    height: 5.6cqw;
+    border-radius: 999px;
+    background: #ff7a3d;
+    color: #0b0c0f;
+    box-shadow: 0 0 2.4cqw rgba(255, 122, 61, 0.32);
+  }
+  .play-icon {
+    width: 2.6cqw;
+    height: 2.6cqw;
+  }
+
+  .side {
+    display: flex;
+    flex-direction: column;
+    gap: 1.3cqw;
+  }
+  .tile {
+    border-radius: 2.2cqw;
+    border: 1px solid #262a33;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0) 46%), #1c1f26;
+    padding: 1.6cqw 1.8cqw;
+  }
+  .clock {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1cqw;
+  }
+  .clock-time {
+    font-size: 5.4cqw;
+    font-weight: 500;
+    color: #eef0f4;
+    letter-spacing: -0.04em;
+  }
+  .clock-date {
+    font-size: 1.9cqw;
+    color: #a3abba;
+  }
+
+  .mixer {
+    flex: 1;
+    display: flex;
+    justify-content: space-around;
+    align-items: flex-end;
+    gap: 1.2cqw;
+  }
+  .fader {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.9cqw;
+  }
+  .rail {
+    position: relative;
+    width: 0.9cqw;
+    height: 8.4cqw;
+    border-radius: 999px;
+    background: #2c313b;
+  }
+  .rail-fill {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    border-radius: 999px;
+    background: #ff7a3d;
+  }
+  .knob {
+    position: absolute;
+    left: 50%;
+    width: 2.6cqw;
+    height: 2.6cqw;
+    border-radius: 999px;
+    border: 1px solid #0b0c0f;
+    background: #ffd9c6;
+    transform: translate(-50%, 50%);
+  }
+  .fader-label {
+    font-size: 1.45cqw;
+    color: #a3abba;
+    white-space: nowrap;
+  }
+
+  .appcard {
+    display: flex;
+    align-items: center;
+    gap: 1.2cqw;
+    padding: 1.4cqw 1.6cqw;
+  }
+  .app-badge {
+    width: 3.6cqw;
+    height: 3.6cqw;
+    border-radius: 0.9cqw;
+    background: #0b0c0f;
+    color: #3d9bfd;
+    display: grid;
+    place-items: center;
+    flex: none;
+  }
+  .app-badge svg {
+    width: 2.4cqw;
+    height: 2.4cqw;
+  }
+  .app-name {
+    font-size: 1.8cqw;
+    color: #eef0f4;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .app-dot {
+    margin-left: auto;
+    width: 1cqw;
+    height: 1cqw;
+    border-radius: 999px;
+    background: #3ddbc4;
+    flex: none;
+  }
+
+  /* ---- keys view ---- */
+  .body.keys {
+    margin-top: 1.6cqw;
+  }
+  .auto-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.7cqw;
+    padding: 0.55cqw 1.5cqw;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 122, 61, 0.45);
+    background: rgba(255, 122, 61, 0.1);
+    font-family: var(--font-mono);
+    font-size: 1.5cqw;
+    color: #ff9a68;
+  }
+  .auto-chip i {
+    font-style: normal;
+    color: #6c7482;
+  }
+  .keygrid {
+    margin-top: 1.3cqw;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 1.15cqw;
+  }
+  .deckkey {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.7cqw;
+    aspect-ratio: 1.18;
+    border-radius: 1.9cqw;
+    border: 1px solid #2c313b;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0) 48%), #1c1f26;
+    color: #eef0f4;
+  }
+  .deckkey.on {
+    border-color: #ff7a3d;
+    color: #ff8b53;
+    box-shadow:
+      0 0 0 1px rgba(255, 122, 61, 0.25),
+      0 0 2.6cqw rgba(255, 122, 61, 0.28);
+  }
+  .key-icon {
+    width: 3.3cqw;
+    height: 3.3cqw;
+  }
+  .key-label {
+    font-size: 1.42cqw;
+    color: #a3abba;
+    max-width: 92%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .deckkey.on .key-label {
+    color: #ff9a68;
+  }
+
+  /* ---- telemetry ---- */
+  .telemetry {
+    margin-top: 1.5cqw;
+    padding-top: 1.3cqw;
+    border-top: 1px solid #22262e;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1.4cqw;
+  }
+  .tel {
+    padding-left: 1.2cqw;
+    border-left: 1px solid #22262e;
+  }
+  .tel:first-child {
+    padding-left: 0;
+    border-left: 0;
+  }
+  .tel-line {
+    display: flex;
+    align-items: baseline;
+    gap: 0.7cqw;
+    font-family: var(--font-mono);
+    font-size: 1.55cqw;
+    white-space: nowrap;
+  }
+  .tel-label {
+    color: #6c7482;
+  }
+  .tel-value {
+    color: #eef0f4;
+  }
+  .tel-extra {
+    color: #6c7482;
+  }
+  .tel-bar {
+    margin-top: 0.6cqw;
+    height: 0.35cqw;
+    border-radius: 999px;
+    background: #22262e;
+    overflow: hidden;
+  }
+  .tel-bar i {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+  }
+  .tel-bar.ok i {
+    background: #3ddbc4;
+  }
+  .tel-bar.accent i {
+    background: #ff7a3d;
+  }
+</style>

@@ -1,6 +1,6 @@
 # VexaDeck 🎛️
 
-![VexaDeck](VexaDeck-logo.png)
+![VexaDeck](docs/assets/vexadeck-logo.png)
 
 Local LAN macro deck and hardware telemetry monitor for Windows. Turn any phone or tablet into your personal stream deck with zero cloud dependencies and absolute privacy.
 

@@ -1,0 +1,781 @@
+---
+import Icon from './Icon.astro';
+
+interface Props {
+  lang: 'es' | 'en';
+}
+
+const { lang } = Astro.props;
+
+const t = {
+  es: {
+    app: 'VexaDeck Studio',
+    nav: ['Inicio', 'Dispositivos', 'Modos', 'Pantalla principal', 'Botoneras', 'Apps', 'Telemetría', 'Sistema'],
+    modes: ['Normal', 'Gaming', 'Creación'],
+    newMode: 'Nuevo modo',
+    crumb: 'Modos / Gaming / Pantalla principal',
+    widgets: 'Widgets',
+    palette: ['Reproduciendo', 'Mezclador', 'Telemetría', 'Reloj', 'App activa', 'Teclas rápidas'],
+    server: 'Servidor activo',
+    devices: ['Pixel 8 · USB', 'Tablet · LAN'],
+    inspector: 'Telemetría',
+    metrics: 'Métricas',
+    chips: ['GPU carga', 'GPU temp', 'CPU carga'],
+    style: 'Estilo',
+    styles: ['Barras', 'Lisas', 'Números'],
+    accent: 'Color de acento',
+    size: 'Tamaño',
+    title: 'Midnight City',
+    preview: 'Vista previa',
+  },
+  en: {
+    app: 'VexaDeck Studio',
+    nav: ['Home', 'Devices', 'Modes', 'Home screen', 'Decks', 'Apps', 'Telemetry', 'System'],
+    modes: ['Normal', 'Gaming', 'Creation'],
+    newMode: 'New mode',
+    crumb: 'Modes / Gaming / Home screen',
+    widgets: 'Widgets',
+    palette: ['Now playing', 'Mixer', 'Telemetry', 'Clock', 'Active app', 'Quick keys'],
+    server: 'Server running',
+    devices: ['Pixel 8 · USB', 'Tablet · LAN'],
+    inspector: 'Telemetry',
+    metrics: 'Metrics',
+    chips: ['GPU load', 'GPU temp', 'CPU load'],
+    style: 'Style',
+    styles: ['Bars', 'Smooth', 'Numbers'],
+    accent: 'Accent color',
+    size: 'Size',
+    title: 'Midnight City',
+    preview: 'Preview',
+  },
+}[lang];
+---
+
+<div class="studio">
+  <div class="window">
+    <div class="titlebar">
+      <span class="mark" aria-hidden="true">
+        <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+      </span>
+      <span class="win-title">{t.app}</span>
+      <span class="win-actions" aria-hidden="true"><i></i><i></i><i></i></span>
+    </div>
+
+    <div class="layout">
+      <aside class="sidebar">
+        <nav class="nav">
+          {t.nav.map((item, index) => (
+            <span class:list={['nav-item', { active: index === 3 }]}>
+              <i class="nav-dot" aria-hidden="true"></i>
+              {item}
+            </span>
+          ))}
+        </nav>
+        <div class="server">
+          <span class="server-row">
+            <span class="server-label"><i class="ok-dot"></i>{t.server}</span>
+            <span class="switch" aria-hidden="true"><i></i></span>
+          </span>
+          {t.devices.map((device) => (
+            <span class="device-row"><Icon name="phone" class="device-icon" />{device}<i class="ok-dot small"></i></span>
+          ))}
+        </div>
+      </aside>
+
+      <div class="main">
+        <div class="main-head">
+          <span class="crumb">{t.crumb}</span>
+          <span class="preview-toggle"><span>{t.preview}</span><i class="toggle" aria-hidden="true"></i></span>
+        </div>
+        <div class="mode-tabs">
+          {t.modes.map((mode, index) => (
+            <span class:list={['tab', { active: index === 1 }]}>{mode}</span>
+          ))}
+          <span class="tab new">+ {t.newMode}</span>
+        </div>
+
+        <div class="workspace">
+          <div class="palette">
+            <div class="palette-head">
+              <span>{t.widgets}</span>
+              <span class="search" aria-hidden="true"></span>
+            </div>
+            {t.palette.map((widget, index) => (
+              <div class:list={['widget-row', { first: index === 0 }]}>
+                <Icon name={['music', 'sliders', 'cpu', 'settings', 'layers', 'grid'][index]} class="widget-icon" />
+                <span class="widget-name">{widget}</span>
+                <span class="widget-size">{index < 3 ? '6 × 3' : '4 × 2'}</span>
+              </div>
+            ))}
+          </div>
+
+          <div class="canvas">
+            <div class="canvas-tools" aria-hidden="true">
+              <span class="tool">↶</span><span class="tool">↷</span>
+            </div>
+            <div class="canvas-inner dot-grid">
+              <div class="widget selected">
+                <span class="widget-head">GPU</span>
+                <span class="segs" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+                <span class="widget-value metric">67%</span>
+                <span class="widget-head cpu">CPU</span>
+                <span class="segs ok" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+                <span class="widget-value metric">42%</span>
+                <span class="size-tag">6 × 3</span>
+                <span class="handle tl"></span><span class="handle tr"></span>
+                <span class="handle bl"></span><span class="handle br"></span>
+              </div>
+
+              <div class="widget mini">
+                <div class="mini-fader"><i style="height:70%"></i></div>
+                <div class="mini-fader"><i style="height:48%"></i></div>
+                <div class="mini-fader"><i style="height:34%"></i></div>
+              </div>
+
+              <div class="widget mini audio">
+                <span class="audio-label">{lang === 'es' ? 'Salida de audio' : 'Audio output'}</span>
+                <Icon name="volume" class="audio-icon" />
+              </div>
+
+              <div class="widget mini np">
+                <span class="np-art" aria-hidden="true"></span>
+                <span class="np-text">
+                  <strong>{t.title}</strong>
+                  <small>M83</small>
+                  <span class="np-line" aria-hidden="true"><i></i></span>
+                </span>
+              </div>
+
+              <div class="widget mini clock">
+                <span class="metric">21:47</span>
+                <small>{lang === 'es' ? 'jue 4 dic' : 'Thu Dec 4'}</small>
+              </div>
+            </div>
+          </div>
+
+          <div class="inspector">
+            <div class="insp-head"><Icon name="sliders" class="insp-icon" />{t.inspector}</div>
+            <p class="insp-label">{t.metrics}</p>
+            <div class="chips">
+              {t.chips.map((chip) => (
+                <span class="chip">{chip}<i>×</i></span>
+              ))}
+              <span class="chip add">+</span>
+            </div>
+            <p class="insp-label">{t.style}</p>
+            <div class="style-btns">
+              {t.styles.map((style, index) => (
+                <span class:list={['style-btn', { active: index === 0 }]}>{style}</span>
+              ))}
+            </div>
+            <p class="insp-label">{t.accent}</p>
+            <div class="swatches">
+              <span class="swatch on accent"></span>
+              <span class="swatch ok"></span>
+              <span class="swatch warn"></span>
+              <span class="swatch danger"></span>
+              <span class="swatch gaming"></span>
+              <span class="swatch add">+</span>
+            </div>
+            <p class="insp-label">{t.size}</p>
+            <div class="select">6 × 3 <span>▾</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+  .studio {
+    container-type: inline-size;
+    width: 100%;
+  }
+
+  .window {
+    border: 1px solid #353a45;
+    border-radius: 1.6cqw;
+    background: #0d0f13;
+    overflow: hidden;
+    box-shadow: 0 30px 70px -30px rgba(0, 0, 0, 0.9);
+  }
+
+  .titlebar {
+    display: flex;
+    align-items: center;
+    gap: 1.2cqw;
+    padding: 1.1cqw 1.6cqw;
+    border-bottom: 1px solid #22262e;
+    background: #14161b;
+  }
+  .mark {
+    display: grid;
+    grid-template-columns: repeat(3, 0.75cqw);
+    gap: 0.3cqw;
+    padding: 0.35cqw;
+    border-radius: 0.6cqw;
+    background: #0b0c0f;
+  }
+  .mark i {
+    width: 0.75cqw;
+    height: 0.75cqw;
+    border-radius: 0.18cqw;
+    background: #ff7a3d;
+  }
+  .mark i:nth-child(2),
+  .mark i:nth-child(4),
+  .mark i:nth-child(5),
+  .mark i:nth-child(6),
+  .mark i:nth-child(8) {
+    background: #23262d;
+  }
+  .win-title {
+    font-size: 1.15cqw;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  .win-actions {
+    margin-left: auto;
+    display: flex;
+    gap: 1.6cqw;
+  }
+  .win-actions i {
+    width: 0.8cqw;
+    height: 0.8cqw;
+    border-top: 1px solid #6c7482;
+  }
+  .win-actions i:nth-child(2) {
+    border: 1px solid #6c7482;
+  }
+  .win-actions i:last-child {
+    width: 1cqw;
+    height: 1cqw;
+    border: 0;
+    background:
+      linear-gradient(45deg, transparent 46%, #6c7482 46%, #6c7482 54%, transparent 54%),
+      linear-gradient(-45deg, transparent 46%, #6c7482 46%, #6c7482 54%, transparent 54%);
+  }
+
+  .layout {
+    display: grid;
+    grid-template-columns: 18cqw 1fr;
+    min-height: 40cqw;
+  }
+
+  .sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 2cqw;
+    padding: 1.6cqw 1.2cqw;
+    border-right: 1px solid #22262e;
+    background: #101216;
+  }
+  .nav {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3cqw;
+  }
+  .nav-item {
+    display: flex;
+    align-items: center;
+    gap: 1cqw;
+    padding: 0.85cqw 1.1cqw;
+    border-radius: 0.8cqw;
+    font-size: 1.05cqw;
+    color: #a3abba;
+  }
+  .nav-item.active {
+    background: rgba(255, 122, 61, 0.12);
+    color: #ff9a68;
+  }
+  .nav-dot {
+    width: 0.9cqw;
+    height: 0.9cqw;
+    border-radius: 0.25cqw;
+    border: 1px solid currentColor;
+    opacity: 0.7;
+  }
+  .server {
+    margin-top: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.9cqw;
+    padding: 1cqw;
+    border: 1px solid #22262e;
+    border-radius: 1cqw;
+    background: #0b0c0f;
+    font-size: 0.95cqw;
+  }
+  .server-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .server-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6cqw;
+    color: #eef0f4;
+  }
+  .ok-dot {
+    width: 0.7cqw;
+    height: 0.7cqw;
+    border-radius: 999px;
+    background: #3ddbc4;
+  }
+  .ok-dot.small {
+    margin-left: auto;
+  }
+  .switch {
+    width: 2.4cqw;
+    height: 1.3cqw;
+    border-radius: 999px;
+    background: #ff7a3d;
+    padding: 0.2cqw;
+    display: flex;
+    justify-content: flex-end;
+  }
+  .switch i {
+    width: 0.9cqw;
+    height: 0.9cqw;
+    border-radius: 999px;
+    background: #0b0c0f;
+  }
+  .device-row {
+    display: flex;
+    align-items: center;
+    gap: 0.7cqw;
+    color: #a3abba;
+  }
+  .device-icon {
+    width: 1.1cqw;
+    height: 1.1cqw;
+  }
+
+  .main {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .main-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1.2cqw 1.6cqw 0.6cqw;
+    font-size: 1cqw;
+    color: #6c7482;
+  }
+  .preview-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.7cqw;
+    color: #a3abba;
+  }
+  .toggle {
+    width: 2.2cqw;
+    height: 1.2cqw;
+    border-radius: 999px;
+    background: #252932;
+    border: 1px solid #353a45;
+    display: block;
+  }
+  .mode-tabs {
+    display: flex;
+    align-items: center;
+    gap: 0.4cqw;
+    padding: 0 1.6cqw;
+    border-bottom: 1px solid #22262e;
+  }
+  .tab {
+    padding: 1cqw 1.4cqw;
+    font-size: 1.1cqw;
+    color: #a3abba;
+    border-bottom: 2px solid transparent;
+  }
+  .tab.active {
+    color: #eef0f4;
+    border-bottom-color: #ff7a3d;
+  }
+  .tab.new {
+    margin-left: 1cqw;
+    color: #6c7482;
+    border-bottom-color: transparent;
+  }
+
+  .workspace {
+    display: grid;
+    grid-template-columns: 15cqw 1fr 16cqw;
+    min-height: 0;
+    flex: 1;
+  }
+
+  .palette {
+    border-right: 1px solid #22262e;
+    padding: 1.2cqw 0.9cqw;
+    background: #101216;
+  }
+  .palette-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 0.4cqw 1cqw;
+    font-size: 1.05cqw;
+    font-weight: 600;
+    color: #eef0f4;
+  }
+  .search {
+    width: 1.1cqw;
+    height: 1.1cqw;
+    border: 1px solid #6c7482;
+    border-radius: 999px;
+    position: relative;
+  }
+  .widget-row {
+    display: flex;
+    align-items: center;
+    gap: 0.7cqw;
+    padding: 0.85cqw 0.6cqw;
+    border-radius: 0.7cqw;
+    border: 1px solid transparent;
+  }
+  .widget-row.first {
+    border-color: #2c313b;
+    background: #14161b;
+  }
+  .widget-icon {
+    width: 1.3cqw;
+    height: 1.3cqw;
+    color: #a3abba;
+  }
+  .widget-name {
+    font-size: 0.95cqw;
+    color: #eef0f4;
+    white-space: nowrap;
+  }
+  .widget-size {
+    margin-left: auto;
+    font-family: var(--font-mono);
+    font-size: 0.75cqw;
+    color: #6c7482;
+  }
+
+  .canvas {
+    position: relative;
+    background: #0b0c0f;
+    border-right: 1px solid #22262e;
+    padding: 1.4cqw;
+    min-width: 0;
+  }
+  .canvas-tools {
+    display: flex;
+    gap: 0.5cqw;
+    margin-bottom: 1cqw;
+  }
+  .tool {
+    display: grid;
+    place-items: center;
+    width: 2cqw;
+    height: 2cqw;
+    border: 1px solid #2c313b;
+    border-radius: 0.5cqw;
+    font-size: 0.9cqw;
+    color: #a3abba;
+  }
+  .canvas-inner {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1.15fr 1fr;
+    gap: 0.9cqw;
+    padding: 1cqw;
+    border-radius: 2.4cqw;
+    border: 1px solid #2c313b;
+    background-color: #0d0f13;
+    background-size: 1.2cqw 1.2cqw;
+  }
+
+  .widget {
+    border: 1px solid #2c313b;
+    border-radius: 0.9cqw;
+    background: #1c1f26;
+    padding: 0.9cqw;
+    position: relative;
+  }
+  .widget.selected {
+    grid-column: span 2;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 0.5cqw 0.8cqw;
+    align-items: center;
+    border-color: #ff7a3d;
+    box-shadow: 0 0 0 1px rgba(255, 122, 61, 0.25);
+  }
+  .widget-head {
+    font-size: 0.9cqw;
+    color: #eef0f4;
+  }
+  .widget-head.cpu {
+    grid-column: 1;
+  }
+  .widget-value {
+    font-size: 1.4cqw;
+    text-align: right;
+    color: #eef0f4;
+  }
+  .segs {
+    display: grid;
+    grid-template-columns: repeat(10, 1fr);
+    gap: 0.25cqw;
+  }
+  .segs i {
+    height: 0.7cqw;
+    border-radius: 0.15cqw;
+    background: #2c313b;
+  }
+  .segs i:nth-child(-n + 7) {
+    background: #ff7a3d;
+  }
+  .segs.ok {
+    grid-template-columns: repeat(5, 1fr);
+  }
+  .segs.ok i {
+    background: #2c313b;
+  }
+  .segs.ok i:nth-child(-n + 2) {
+    background: #3ddbc4;
+  }
+  .size-tag {
+    position: absolute;
+    left: -0.6cqw;
+    bottom: -1.5cqw;
+    padding: 0.15cqw 0.5cqw;
+    border-radius: 0.3cqw;
+    background: #2c313b;
+    font-family: var(--font-mono);
+    font-size: 0.7cqw;
+    color: #a3abba;
+  }
+  .handle {
+    position: absolute;
+    width: 0.7cqw;
+    height: 0.7cqw;
+    background: #ff7a3d;
+    border: 1px solid #0b0c0f;
+    border-radius: 0.15cqw;
+  }
+  .handle.tl { top: -0.4cqw; left: -0.4cqw; }
+  .handle.tr { top: -0.4cqw; right: -0.4cqw; }
+  .handle.bl { bottom: -0.4cqw; left: -0.4cqw; }
+  .handle.br { bottom: -0.4cqw; right: -0.4cqw; }
+
+  .widget.mini {
+    min-height: 6.4cqw;
+  }
+  .widget.mini:nth-of-type(2) {
+    display: flex;
+    justify-content: space-around;
+    align-items: flex-end;
+    padding: 0.9cqw;
+  }
+  .mini-fader {
+    width: 0.5cqw;
+    height: 4.6cqw;
+    border-radius: 999px;
+    background: #2c313b;
+    display: flex;
+    align-items: flex-end;
+  }
+  .mini-fader i {
+    display: block;
+    width: 100%;
+    border-radius: 999px;
+    background: #ff7a3d;
+  }
+  .audio {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5cqw;
+  }
+  .audio-label {
+    font-size: 0.85cqw;
+    color: #eef0f4;
+    text-align: center;
+  }
+  .audio-icon {
+    width: 2.2cqw;
+    height: 2.2cqw;
+    color: #eef0f4;
+  }
+  .np {
+    display: flex;
+    gap: 0.7cqw;
+    align-items: center;
+  }
+  .np-art {
+    width: 3.6cqw;
+    height: 3.6cqw;
+    border-radius: 0.5cqw;
+    background:
+      radial-gradient(circle at 30% 30%, rgba(255, 190, 120, 0.9), transparent 55%),
+      linear-gradient(150deg, #5b1c46, #1a0f2c 70%);
+    flex: none;
+  }
+  .np-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    gap: 0.2cqw;
+  }
+  .np-text strong {
+    font-size: 0.9cqw;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .np-text small {
+    font-size: 0.75cqw;
+    color: #a3abba;
+  }
+  .np-line {
+    margin-top: 0.4cqw;
+    height: 0.25cqw;
+    border-radius: 999px;
+    background: #2c313b;
+    display: block;
+  }
+  .np-line i {
+    display: block;
+    width: 52%;
+    height: 100%;
+    border-radius: 999px;
+    background: #ff7a3d;
+  }
+  .clock {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.3cqw;
+  }
+  .clock span {
+    font-size: 2.1cqw;
+    color: #eef0f4;
+  }
+  .clock small {
+    font-size: 0.8cqw;
+    color: #a3abba;
+  }
+
+  .inspector {
+    padding: 1.2cqw 1.1cqw;
+    background: #101216;
+    display: flex;
+    flex-direction: column;
+    gap: 0.7cqw;
+  }
+  .insp-head {
+    display: flex;
+    align-items: center;
+    gap: 0.6cqw;
+    font-size: 1.1cqw;
+    font-weight: 600;
+    color: #eef0f4;
+  }
+  .insp-icon {
+    width: 1.4cqw;
+    height: 1.4cqw;
+    color: #ff7a3d;
+  }
+  .insp-label {
+    margin-top: 0.6cqw;
+    font-size: 0.9cqw;
+    color: #a3abba;
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4cqw;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4cqw;
+    padding: 0.4cqw 0.6cqw;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 122, 61, 0.4);
+    background: rgba(255, 122, 61, 0.1);
+    font-size: 0.8cqw;
+    color: #ff9a68;
+  }
+  .chip i {
+    font-style: normal;
+    opacity: 0.7;
+  }
+  .chip.add {
+    border-color: #353a45;
+    background: transparent;
+    color: #a3abba;
+  }
+  .style-btns {
+    display: flex;
+    gap: 0.3cqw;
+    padding: 0.3cqw;
+    border-radius: 0.6cqw;
+    border: 1px solid #22262e;
+    background: #0b0c0f;
+  }
+  .style-btn {
+    flex: 1;
+    text-align: center;
+    padding: 0.45cqw 0.3cqw;
+    border-radius: 0.4cqw;
+    font-size: 0.75cqw;
+    color: #a3abba;
+  }
+  .style-btn.active {
+    background: #1c1f26;
+    color: #eef0f4;
+    border: 1px solid #353a45;
+  }
+  .swatches {
+    display: flex;
+    gap: 0.5cqw;
+    align-items: center;
+  }
+  .swatch {
+    width: 1.3cqw;
+    height: 1.3cqw;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+  }
+  .swatch.on {
+    outline: 1px solid #eef0f4;
+    outline-offset: 2px;
+  }
+  .swatch.accent { background: #ff7a3d; }
+  .swatch.ok { background: #3ddbc4; }
+  .swatch.warn { background: #ffc247; }
+  .swatch.danger { background: #ff4d5e; }
+  .swatch.gaming { background: #9b87ff; }
+  .swatch.add {
+    display: grid;
+    place-items: center;
+    border-style: dashed;
+    border-color: #353a45;
+    color: #a3abba;
+    font-size: 0.8cqw;
+  }
+  .select {
+    display: flex;
+    justify-content: space-between;
+    padding: 0.6cqw;
+    border-radius: 0.5cqw;
+    border: 1px solid #2c313b;
+    background: #0b0c0f;
+    font-family: var(--font-mono);
+    font-size: 0.8cqw;
+    color: #eef0f4;
+  }
+</style>

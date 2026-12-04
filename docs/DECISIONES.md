@@ -1,5 +1,23 @@
 # Decisiones de implementación
 
+## 2026-12-04 — identidad visual y sitio
+
+### El sistema visual vive en `design/tokens.json`
+El sitio no inventa colores: `website/src/styles/global.css` declara en `@theme` los mismos valores
+que `design/tokens.json`, para que Android y Studio puedan consumir la misma fuente cuando se
+implementen. Se adoptó el sistema "Obsidiana + Brasa" del plan (`docs/PLAN-V1.md`, sección 10):
+fondo obsidiana, un solo acento cálido y turquesa reservado a estados correctos.
+
+### Las maquetas del sitio son vistas de diseño, no capturas
+La app publicada sigue usando la interfaz anterior (perfiles y tema neón). Para no mostrar capturas
+de una UI que ya no representa la identidad, la galería usa maquetas HTML construidas con los tokens
+nuevos y el texto las presenta como "vista de diseño de la interfaz". Cuando la app nativa y Studio
+existan, se reemplazan por capturas reales.
+
+### Tipografía
+Se empaquetaron Geist y Geist Mono (SIL OFL) como `woff2` en `website/public/fonts/`, sin CDN, para
+cumplir la promesa de cero llamadas a internet del sitio y de la app.
+
 ## 2026-11-17 — v0.2.0
 
 ### M3: arrastrar y reposicionar sin `@dnd-kit`

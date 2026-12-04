@@ -3,6 +3,15 @@
 Todos los cambios notables en este proyecto serán documentados en este archivo.
 El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y se adhiere a [Semantic Versioning](https://semver.org/lang/es/).
 
+## [Sin publicar]
+
+### Cambiado
+- **Nueva identidad visual «Obsidiana + Brasa»**: superficies obsidiana mate, acento brasa `#FF7A3D` y turquesa para estados correctos, Geist y Geist Mono empaquetadas, ícono y wordmark nuevos. Los tokens viven en `design/tokens.json` y el sitio los consume desde `website/src/styles/global.css`.
+- **Sitio oficial rediseñado**: portada, guías y descargas con el nuevo sistema visual, maquetas de la pantalla Principal, la botonera y el panel de escritorio, y metadatos y OG nuevos. Español e inglés.
+
+### Eliminado
+- La landing estática vieja, las capturas del tema neón y los documentos de prompt ya cumplidos. Las fuentes de marca y las imágenes de referencia quedan en `design/`. Los artefactos de compilación y verificación salieron de la raíz del repositorio.
+
 ## [1.1.1] - 2026-11-20
 
 ### Corregido

@@ -1,0 +1,77 @@
+---
+interface Props {
+  name: string;
+  size?: number;
+  class?: string;
+}
+
+const { name, size = 24, class: className = '' } = Astro.props;
+
+const paths: Record<string, string> = {
+  wifi: '<path d="M4.5 11.5a10.5 10.5 0 0 1 15 0"/><path d="M8 15a5.6 5.6 0 0 1 8 0"/><circle cx="12" cy="18.6" r="1.1" fill="currentColor" stroke="none"/>',
+  settings:
+    '<circle cx="12" cy="12" r="3"/><path d="M12 2.6v2.2M12 19.2v2.2M4.4 12H2.2M21.8 12h-2.2M6.3 6.3 4.8 4.8M19.2 19.2l-1.5-1.5M17.7 6.3l1.5-1.5M4.8 19.2l1.5-1.5"/>',
+  chevron: '<path d="m6 9 6 6 6-6"/>',
+  play: '<path d="M8 5.5v13l10-6.5z" fill="currentColor" stroke="none"/>',
+  pause: '<path d="M9 5.5v13M15 5.5v13"/>',
+  next: '<path d="M6 5.5v13l9-6.5z" fill="currentColor" stroke="none"/><path d="M18 5.5v13"/>',
+  prev: '<path d="M18 5.5v13l-9-6.5z" fill="currentColor" stroke="none"/><path d="M6 5.5v13"/>',
+  shuffle: '<path d="M16 5h4v4M4 19l16-14M16 19h4v-4M4 5l5 4.4M14.5 15.2 20 19"/>',
+  repeat: '<path d="M4 11V9a3 3 0 0 1 3-3h13M20 13v2a3 3 0 0 1-3 3H4"/><path d="m17 3 3 3-3 3M7 21l-3-3 3-3"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/>',
+  lock: '<rect x="5" y="10" width="14" height="10" rx="2.5"/><path d="M8.5 10V7.5a3.5 3.5 0 0 1 7 0V10"/>',
+  camera:
+    '<path d="M3.5 8.5h3l1.5-2h8l1.5 2h3v10h-17z"/><circle cx="12" cy="13" r="3.2"/>',
+  terminal: '<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="m7 10 2.5 2L7 14M12.5 14.5H17"/>',
+  git: '<circle cx="6" cy="6" r="2.2"/><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="12" r="2.2"/><path d="M6 8.2v7.6M8.2 6H14a2.5 2.5 0 0 1 2.5 2.5v1.5"/>',
+  box: '<path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4.4 7.7 7.6 4.4 7.6-4.4M12 12v9"/>',
+  grid: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/>',
+  power: '<path d="M12 3v9"/><path d="M7 6.4a8 8 0 1 0 10 0"/>',
+  copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="2.2"/><path d="M15.5 5.5H6.5A2 2 0 0 0 4.5 7.5v9"/>',
+  paste:
+    '<path d="M9 4.5H7.5a2 2 0 0 0-2 2V19a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V6.5a2 2 0 0 0-2-2H15"/><rect x="9" y="2.8" width="6" height="4" rx="1.4"/>',
+  sliders: '<path d="M7 4v6M7 14v6M17 4v3M17 11v9M3.5 10h7M13.5 7h7"/>',
+  volume: '<path d="M4 9.5h3.5L12 5.5v13L7.5 14.5H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
+  folder: '<path d="M3.5 7.5A2 2 0 0 1 5.5 5.5h3.7l2 2.2h7.3a2 2 0 0 1 2 2v7.8a2 2 0 0 1-2 2H5.5a2 2 0 0 1-2-2z"/>',
+  gamepad:
+    '<path d="M7.5 8.5h9a4.5 4.5 0 0 1 4.4 5.4l-.6 3a2.6 2.6 0 0 1-4.5 1.2l-1.4-1.6H9.6l-1.4 1.6a2.6 2.6 0 0 1-4.5-1.2l-.6-3A4.5 4.5 0 0 1 7.5 8.5z"/><path d="M9 12.5v2M8 13.5h2M15 12.6h.01M17 14.4h.01"/>',
+  bolt: '<path d="M13.5 2.5 5 13.5h5l-1.5 8 9-11.5h-5z"/>',
+  music: '<circle cx="7" cy="17" r="2.6"/><circle cx="18" cy="15" r="2.6"/><path d="M9.6 17V7l10.4-2v10"/>',
+  monitor: '<rect x="2.8" y="4.5" width="18.4" height="12" rx="2"/><path d="M9 20.5h6M12 16.5v4"/>',
+  cpu: '<rect x="6.5" y="6.5" width="11" height="11" rx="2"/><rect x="10" y="10" width="4" height="4"/><path d="M9.5 3v3.5M14.5 3v3.5M9.5 17.5V21M14.5 17.5V21M3 9.5h3.5M3 14.5h3.5M17.5 9.5H21M17.5 14.5H21"/>',
+  phone: '<rect x="6.5" y="2.5" width="11" height="19" rx="3"/><path d="M10.5 18.5h3"/>',
+  usb: '<path d="M12 20.5V5.5M12 5.5 9 8.5M12 5.5l3 3"/><circle cx="12" cy="21" r="1.1" fill="currentColor" stroke="none"/><path d="M12 10 8 13v2.5M12 14l4-3v-2"/>',
+  shield: '<path d="m12 3 7.5 3v6c0 4.2-3 7.4-7.5 9-4.5-1.6-7.5-4.8-7.5-9V6z"/><path d="m9 12 2.2 2.2L15.5 10"/>',
+  qr: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><path d="M13.5 13.5h3v3h-3zM20.5 13.5v3M17 20.5h3.5"/>',
+  layers: '<path d="m12 3 9 4.6-9 4.6-9-4.6z"/><path d="m3 12.4 9 4.6 9-4.6M3 17.1l9 4.6 9-4.6"/>',
+  moon: '<path d="M20 14.2A8.4 8.4 0 0 1 9.8 4 8.5 8.5 0 1 0 20 14.2z"/>',
+  clipboard:
+    '<rect x="5.5" y="4.8" width="13" height="16.7" rx="2.4"/><path d="M9 4.8V3.5h6v1.3"/>',
+  drag: '<circle cx="9" cy="7" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="7" r="1.2" fill="currentColor" stroke="none"/><circle cx="9" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="9" cy="17" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="17" r="1.2" fill="currentColor" stroke="none"/>',
+  download: '<path d="M12 3.5v11M7.5 10.5 12 15l4.5-4.5"/><path d="M4.5 17.5v2h15v-2"/>',
+  arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  check: '<path d="m5 12.5 4.5 4.5L19 7"/>',
+  spotify: '<circle cx="12" cy="12" r="9"/><path d="M7.5 9.2c3.2-.9 6.4-.6 9.2.9M8 12.4c2.6-.7 5.2-.4 7.6.8M8.6 15.4c2-.5 4-.3 5.9.6"/>',
+  discord:
+    '<path d="M8.3 6.4c2.4-.7 5-.7 7.4 0l2.1 2.1c1.1 3.1 1.1 6.4 0 9.5l-2.4 1c-.3-.6-.6-1.2-.8-1.9M8.3 6.4 6.2 8.5c-1.1 3.1-1.1 6.4 0 9.5l2.4 1c.3-.6.6-1.2.8-1.9"/><circle cx="9.6" cy="13" r="1.1" fill="currentColor" stroke="none"/><circle cx="14.4" cy="13" r="1.1" fill="currentColor" stroke="none"/>',
+  archive: '<rect x="3.5" y="4" width="17" height="4.5" rx="1.4"/><path d="M5 8.5V19a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19V8.5M10 12h4"/>',
+  capture: '<rect x="3.5" y="6" width="17" height="12.5" rx="2.4"/><circle cx="12" cy="12.3" r="3.2"/><path d="M8 6V4.5h8V6"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  external: '<path d="M14 4h6v6M20 4l-8.5 8.5"/><path d="M18 14v5a1.5 1.5 0 0 1-1.5 1.5H5.5A1.5 1.5 0 0 1 4 19V7.5A1.5 1.5 0 0 1 5.5 6H10"/>',
+};
+---
+
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  width={size}
+  height={size}
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.6"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  aria-hidden="true"
+  class={className}
+  set:html={paths[name] ?? ''}
+/>
