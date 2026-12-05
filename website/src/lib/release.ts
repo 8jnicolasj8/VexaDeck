@@ -21,7 +21,11 @@ const timeout = () => AbortSignal.timeout(8000);
 
 async function readHashes(assets: Record<string, AssetInfo>, sumsUrl: string) {
   try {
-    const text = await fetch(sumsUrl, { signal: timeout() }).then((r) => (r.ok ? r.text() : ''));
+    // El CDN de GitHub cachea el archivo por URL estable aunque el release lo
+    // reemplace (pasa al recompilar un asset); el parámetro fuerza contenido fresco.
+    const text = await fetch(`${sumsUrl}?v=${Date.now()}`, { signal: timeout() }).then((r) =>
+      r.ok ? r.text() : '',
+    );
     for (const line of text.split(/\r?\n/)) {
       const match = line.trim().match(/^([a-f0-9]{64})\s+\*?(.+)$/i);
       if (match && assets[match[2]]) assets[match[2]].hash = match[1].toLowerCase();
