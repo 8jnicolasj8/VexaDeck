@@ -21,6 +21,7 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/
 - Versión **2.0.0** en servidor, instalador, portable, Studio, PWA congelada y APK (`versionCode` 20000).
 
 ### Corregido
+- **Conexión Android que se caía sola a los minutos**: los frames entrantes se descifraban en corrutinas paralelas y el contador firmado (que exige `n = anterior + 1`) los rechazaba como replay; ahora un único consumidor respeta el orden del cable. Además, firmar y enviar quedó bajo el mismo candado (dos envíos simultáneos podían salir invertidos) y los sockets viejos de una reconexión ya no disparan otra reconexión.
 - El instalador y el script de empaquetado apuntaban a `.NET 8` y a `VexaDeck.Server.exe`; ahora publican `VexaDeck.exe` sobre `net10.0`.
 - Studio sólo es accesible desde loopback: `/studio` también devuelve 403 en los puertos de LAN.
 

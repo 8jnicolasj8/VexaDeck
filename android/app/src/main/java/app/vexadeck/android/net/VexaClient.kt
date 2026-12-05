@@ -15,6 +15,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -156,6 +157,22 @@ class VexaClient(
     private var explicitClose = false
     private var pingSentAt = 0L
 
+    /**
+     * Inbound frames go through one consumer: the signed channel only accepts
+     * counter = previous + 1, so two frames handled in parallel would look like
+     * a forge/replay and drop the socket.
+     */
+    private val frames = Channel<String>(Channel.UNLIMITED)
+
+    /** Keeps signing and sending atomic so wire order matches the counter order. */
+    private val sendLock = Any()
+
+    init {
+        scope.launch(Dispatchers.IO) {
+            for (text in frames) handleFrame(text)
+        }
+    }
+
     private enum class Phase { Idle, Hello, Auth, Open }
 
     // ---------------------------------------------------------------- pairing
@@ -270,6 +287,18 @@ class VexaClient(
         open(host)
     }
 
+    /**
+     * Drops the live socket without letting its callbacks schedule a reconnect.
+     * Reconnect/abort races used to leave two sockets open, and the PC aborts
+     * the older session as soon as the new one authenticates.
+     */
+    private fun dropSocket() {
+        val current = socket ?: return
+        socket = null
+        runCatching { current.close(1000, "bye") }
+        runCatching { current.cancel() }
+    }
+
     fun reconnect() {
         host?.let {
             disconnect()
@@ -284,12 +313,12 @@ class VexaClient(
         phase = Phase.Idle
         outbound = null
         inbound = null
-        runCatching { socket?.close(1000, "bye") }
-        socket = null
+        dropSocket()
         _status.value = _status.value.copy(state = LinkState.Idle, latencyMs = null)
     }
 
     private fun open(host: PairedHost) {
+        dropSocket()
         val address = host.addresses[addressIndex % host.addresses.size.coerceAtLeast(1)]
         addressIndex++
         val request = Request.Builder().url("ws://$address:${host.port}/ws2").build()
@@ -298,20 +327,27 @@ class VexaClient(
 
     private val listener = object : WebSocketListener() {
         override fun onOpen(webSocket: WebSocket, response: Response) {
+            if (webSocket !== socket) { runCatching { webSocket.cancel() }; return }
             attempt = 0
             _status.value = _status.value.copy(state = LinkState.Authenticating, message = null)
             scope.launch(Dispatchers.IO) { startHandshake(webSocket) }
         }
 
         override fun onMessage(webSocket: WebSocket, text: String) {
-            scope.launch(Dispatchers.IO) { handleFrame(text) }
+            // Stale sockets (an aborted retry) must not feed the live session.
+            if (webSocket !== socket) return
+            frames.trySend(text)
         }
 
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+            if (webSocket !== socket) return
+            socket = null
             scheduleReconnect(t.message)
         }
 
         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+            if (webSocket !== socket) return
+            socket = null
             if (!explicitClose) scheduleReconnect(if (code == 4401) "La clave del celular ya no es válida." else reason)
         }
     }
@@ -541,7 +577,12 @@ class VexaClient(
             put("t", type)
             if (data != null) put("d", data)
         }.toString()
-        socket?.send(channel.wrap(message))
+        // Wrap inside the lock: two threads wrapping in one order and sending
+        // in another makes the PC see a gap and close the socket.
+        synchronized(sendLock) {
+            val current = socket ?: return
+            current.send(channel.wrap(message))
+        }
     }
 
     fun sendAction(buttonId: String, value: JsonElement? = null) {
