@@ -11,7 +11,6 @@ export function AppsSection() {
   const [processes, setProcesses] = useState<ProcessInfo[]>([]);
   const [manual, setManual] = useState('');
   const [selectedBoard, setSelectedBoard] = useState('');
-  const [selectedMode, setSelectedMode] = useState('');
 
   const mode = config?.modes.find((item) => item.id === modeId) ?? config?.modes[0] ?? null;
 
@@ -46,7 +45,6 @@ export function AppsSection() {
       {
         processes: [name],
         boardId: selectedBoard || config.defaultBoardId,
-        modeId: selectedMode || null,
       },
     ]);
     setManual('');
@@ -117,16 +115,6 @@ export function AppsSection() {
                   options={config.boards.map((board) => ({ value: board.id, label: board.name }))}
                 />
               </Field>
-              <Field label="Modo al abrir (opcional)">
-                <Select
-                  value={selectedMode}
-                  onChange={setSelectedMode}
-                  options={[
-                    { value: '', label: 'Sin cambio de modo' },
-                    ...config.modes.map((m) => ({ value: m.id, label: m.name })),
-                  ]}
-                />
-              </Field>
               <Field label={t('apps.manualProcess')} hint={t('apps.manualProcessHint')}>
                 <div className="flex gap-2">
                   <TextInput value={manual} onChange={setManual} mono placeholder="spotify.exe" />
@@ -149,7 +137,7 @@ export function AppsSection() {
                 <span className="mono min-w-0 flex-1 truncate text-[11px] text-[var(--vd-text-2)]">
                   {rule.processes.join(', ')}
                 </span>
-                <div className="w-32">
+                <div className="w-40">
                   <Select
                     value={rule.boardId}
                     onChange={(value) => {
@@ -158,20 +146,6 @@ export function AppsSection() {
                       setRules(next);
                     }}
                     options={config.boards.map((board) => ({ value: board.id, label: board.name }))}
-                  />
-                </div>
-                <div className="w-36">
-                  <Select
-                    value={rule.modeId ?? ''}
-                    onChange={(value) => {
-                      const next = [...rules];
-                      next[index] = { ...rule, modeId: value || null };
-                      setRules(next);
-                    }}
-                    options={[
-                      { value: '', label: 'Sin cambio de modo' },
-                      ...config.modes.map((m) => ({ value: m.id, label: m.name })),
-                    ]}
                   />
                 </div>
                 <Button tone="danger" onClick={() => setRules(rules.filter((_, i) => i !== index))}>
@@ -191,7 +165,6 @@ export function AppsSection() {
             {running.map((process) => {
               const matched = findRule(process.name);
               const boardName = matched ? config.boards.find((b) => b.id === matched.boardId)?.name : null;
-              const modeName = matched?.modeId ? config.modes.find((m) => m.id === matched.modeId)?.name : null;
               return (
                 <button
                   key={process.id}
@@ -202,7 +175,7 @@ export function AppsSection() {
                   <span className="min-w-0 flex-1 truncate text-[11px]">{process.name}</span>
                   {boardName ? (
                     <span className="shrink-0 rounded-full border border-[var(--vd-hairline)] px-1.5 py-0.5 text-[9px] text-[var(--vd-text-2)]">
-                      {modeName ? `${boardName} · ${modeName}` : boardName}
+                      {boardName}
                     </span>
                   ) : (
                     <span className="truncate text-[9px] text-[var(--vd-muted)]">{process.title}</span>
@@ -223,7 +196,6 @@ export function AppsSection() {
               const procName = processNameForApp(app);
               const matched = findRule(procName);
               const boardName = matched ? config.boards.find((b) => b.id === matched.boardId)?.name : null;
-              const modeName = matched?.modeId ? config.modes.find((m) => m.id === matched.modeId)?.name : null;
               return (
                 <button
                   key={`${app.name}-${app.launch}`}
@@ -234,7 +206,7 @@ export function AppsSection() {
                   <span className="min-w-0 flex-1 truncate text-[11px]">{app.name}</span>
                   {boardName ? (
                     <span className="shrink-0 rounded-full border border-[var(--vd-hairline)] px-1.5 py-0.5 text-[9px] text-[var(--vd-text-2)]">
-                      {modeName ? `${boardName} · ${modeName}` : boardName}
+                      {boardName}
                     </span>
                   ) : (
                     <span className="text-[9px] text-[var(--vd-muted)]">{app.source}</span>

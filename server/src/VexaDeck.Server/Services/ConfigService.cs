@@ -565,7 +565,8 @@ internal sealed record BoardConfig(
     GridConfig Grid,
     List<PageConfig> Pages,
     MatchConfig? Match = null,
-    GridConfig? GridPortrait = null
+    GridConfig? GridPortrait = null,
+    string? ModeId = null
 );
 
 /// <summary>A widget placed on the 12×6 home canvas of a mode.</summary>
@@ -580,7 +581,7 @@ internal sealed record WidgetInstanceConfig(
 
 internal sealed record HomeConfig(int Cols = 12, int Rows = 6, List<WidgetInstanceConfig>? Widgets = null);
 
-internal sealed record AppBoardRule(List<string> Processes, string BoardId, string? ModeId = null);
+internal sealed record AppBoardRule(List<string> Processes, string BoardId);
 
 /// <summary>Deck binding of a mode: default board plus per-app boards.</summary>
 internal sealed record DeckConfig(string? DefaultBoardId = null, List<AppBoardRule>? AppBoards = null);

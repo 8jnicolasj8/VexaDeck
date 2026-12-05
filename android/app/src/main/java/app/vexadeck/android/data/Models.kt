@@ -67,6 +67,7 @@ data class Board(
     val pages: List<DeckPage> = emptyList(),
     val match: MatchSpec? = null,
     val gridPortrait: GridSpec? = null,
+    val modeId: String? = null,
 )
 
 @Serializable
@@ -101,7 +102,6 @@ data class HomeSpec(
 data class AppBoardRule(
     val processes: List<String> = emptyList(),
     val boardId: String = "",
-    val modeId: String? = null,
 )
 
 @Serializable

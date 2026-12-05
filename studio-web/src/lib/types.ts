@@ -53,6 +53,7 @@ export interface BoardConfig {
   grid: GridConfig;
   gridPortrait?: GridConfig | null;
   match?: MatchConfig | null;
+  modeId?: string | null;
   pages: PageConfig[];
 }
 
@@ -79,7 +80,6 @@ export interface HomeConfig {
 export interface AppBoardRule {
   processes: string[];
   boardId: string;
-  modeId?: string | null;
 }
 
 export interface DeckConfig {

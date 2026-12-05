@@ -49,6 +49,33 @@ internal sealed class ProfileResolver
         return !string.IsNullOrEmpty(candBase) && candBase == procBase;
     }
 
+    private void SyncModeForBoardLocked(AppConfig cfg, string boardId)
+    {
+        var board = cfg.Boards.FirstOrDefault(b => b.Id == boardId);
+        string? nextModeId = null;
+
+        if (!string.IsNullOrWhiteSpace(board?.ModeId) && cfg.Modes.Any(m => m.Id == board.ModeId))
+        {
+            nextModeId = board.ModeId;
+            _modeAutoSwitched = true;
+        }
+        else if (_modeAutoSwitched)
+        {
+            var restore = _manualModeId ?? cfg.DefaultModeId;
+            if (!string.IsNullOrWhiteSpace(restore) && cfg.Modes.Any(m => m.Id == restore))
+            {
+                nextModeId = restore;
+            }
+            _modeAutoSwitched = false;
+        }
+
+        if (nextModeId is not null && nextModeId != ActiveModeId)
+        {
+            ActiveModeId = nextModeId;
+            ModeChanged?.Invoke(ActiveModeId, ActiveProcess);
+        }
+    }
+
     public string Resolve(string processName, string? fullPath = null)
     {
         lock (_lock)
@@ -81,30 +108,6 @@ internal sealed class ProfileResolver
                         r.Processes is not null && r.Processes.Any(p => MatchesRuleProcess(p, normalizedProcess)));
                     if (matchedRule is not null) break;
                 }
-            }
-
-            string? nextModeId = null;
-            if (matchedRule is not null && !string.IsNullOrWhiteSpace(matchedRule.ModeId) &&
-                cfg.Modes.Any(m => m.Id == matchedRule.ModeId))
-            {
-                nextModeId = matchedRule.ModeId;
-                _modeAutoSwitched = true;
-            }
-            else if (_modeAutoSwitched)
-            {
-                // Restore the user's previous manual mode when leaving an app that had a mode override.
-                var restore = _manualModeId ?? cfg.DefaultModeId;
-                if (!string.IsNullOrWhiteSpace(restore) && cfg.Modes.Any(m => m.Id == restore))
-                {
-                    nextModeId = restore;
-                }
-                _modeAutoSwitched = false;
-            }
-
-            if (nextModeId is not null && nextModeId != ActiveModeId)
-            {
-                ActiveModeId = nextModeId;
-                ModeChanged?.Invoke(ActiveModeId, ActiveProcess);
             }
 
             string? nextProfileId = null;
@@ -141,6 +144,8 @@ internal sealed class ProfileResolver
                 ProfileChanged?.Invoke(ActiveProfileId, ActiveProcess, false);
             }
 
+            SyncModeForBoardLocked(cfg, ActiveProfileId);
+
             return ActiveProfileId;
         }
     }
@@ -161,6 +166,7 @@ internal sealed class ProfileResolver
             PinnedProfileId = null;
             ActiveProfileId = profileId;
             ProfileChanged?.Invoke(ActiveProfileId, ActiveProcess, false);
+            SyncModeForBoardLocked(cfg, ActiveProfileId);
         }
     }
 
@@ -207,6 +213,7 @@ internal sealed class ProfileResolver
                     PinnedProfileId = profileId;
                     ActiveProfileId = profileId;
                     ProfileChanged?.Invoke(ActiveProfileId, ActiveProcess, true);
+                    SyncModeForBoardLocked(cfg, ActiveProfileId);
                 }
             }
         }

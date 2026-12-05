@@ -253,6 +253,19 @@ export function BoardsSection() {
               <NumberInput value={board.grid.rows} min={1} max={6} onChange={(value) => patchBoard({ grid: { ...board.grid, rows: Math.min(Math.max(value, 1), 6) } })} />
             </div>
           </div>
+          <div className="flex items-center gap-1">
+            <span className="mono text-[10px] text-[var(--vd-muted)]">Modo</span>
+            <div className="w-40">
+              <Select
+                value={board.modeId ?? ''}
+                onChange={(value) => patchBoard({ modeId: value || null })}
+                options={[
+                  { value: '', label: 'Sin cambio de modo' },
+                  ...config.modes.map((m) => ({ value: m.id, label: m.name })),
+                ]}
+              />
+            </div>
+          </div>
           <div className="ml-auto flex gap-1">
             <Button onClick={duplicateBoard}>{t('boards.duplicateBoard')}</Button>
             <Button tone="danger" onClick={removeBoard}>
