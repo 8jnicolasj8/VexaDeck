@@ -59,6 +59,15 @@ VEXADECK_v0.3_PROMPT.md
 VEXADECK_LANZAMIENTO_PROMPT.md
 VEXADECK_PENDIENTES_PROMPT.md
 
+# --- Android nativo ---
+android/local.properties
+android/.gradle/
+android/build/
+android/app/build/
+android/app/release/
+*.apk
+!dist/*.apk
+
 # --- Astro generado ---
 website/.astro/
 

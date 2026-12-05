@@ -8,18 +8,22 @@ Botonera macro local y monitor de telemetría por LAN para Windows. Convierte cu
 
 - **100% Local & Privado**: Sin cuentas, sin nube, sin telemetría ni analítica en internet. Todo el tráfico corre en tu red Wi-Fi local.
 - **Conexión Segura (HTTPS/WSS)**: Autoridad de Certificación (CA) local propia con certificados SAN dinámicos para tus IPs locales. Emparejamiento por código QR de un solo uso.
-- **Botonera Táctil PWA**: Interfaz moderna en React + Vite + Tailwind con respuesta háptica (`navigator.vibrate`), pulsos de luz reactivos y modo OLED negro puro.
-- **Auto-Switching de Perfiles**: Detección pasiva en tiempo real (`SetWinEventHook`) del programa enfocado en Windows (VS Code, Spotify, juegos, terminal) con transiciones suaves y acento de color propio.
-- **Telemetría en Vivo (4 slots)**: Monitoreo continuo de hardware con LibreHardwareMonitor (carga y temperatura de CPU/GPU, memoria RAM y velocidad de red pasiva). Alertas de temperatura (>85°C) con pulso y vibración.
-- **Acciones y Multimedia**: Atajos de teclado (`hotkey`), control de volumen maestro y por aplicación (WASAPI), cambio de salidas de audio, toggles sincronizados con Windows y widget *Now Playing* (GSMTC).
+- **App Android nativa**: Kotlin + Jetpack Compose, solo horizontal e inmersiva. Dos pantallas por deslizamiento (Principal y Botonera), emparejamiento por QR, protocolo firmado y reconexión automática. Sin WebView, sin Google Play Services.
+- **Modos**: Normal, Gaming y Creación agrupan pantalla principal, botoneras por app, barra de telemetría y color de acento. El modo activo se guarda por dispositivo.
+- **Pantalla Principal con widgets**: Reproduciendo (carátula, título, artista, álbum, progreso y controles), Reloj, Telemetría, Mixer, App activa, Teclas rápidas, Salida de audio, Portapapeles y Temporizador.
+- **Auto-Switching por app**: Detección pasiva en tiempo real (`SetWinEventHook`) del programa enfocado en Windows (VS Code, Spotify, juegos, terminal); la botonera cambia sola.
+- **Telemetría en Vivo**: LibreHardwareMonitor (carga y temperatura de CPU/GPU, memoria RAM y red) con barra minimalista de 6 métricas y alertas por umbral.
+- **Acciones y Multimedia**: Atajos de teclado (`hotkey`), volumen maestro y por aplicación (WASAPI), salidas de audio, toggles sincronizados y widget **Reproduciendo vía SMTC** (Spotify de escritorio y cualquier reproductor, sin cuentas ni Premium).
 - **Portapapeles Bidireccional**: Envía y recibe texto entre el celular y la PC al instante con historial de los últimos 10 elementos en memoria.
 - **Scripts Seguros (.vbs)**: Ejecución de scripts locales con lista blanca estricta y protección contra path-traversal.
-- **Panel de Configuración Completo**: Editor visual de grilla, creador de perfiles y botones, vinculación de procesos y exportación/importación en una ventana nativa WebView2.
+- **VexaDeck Studio**: ventana de escritorio propia (proceso separado sobre WebView2) con diseñador de pantalla principal 12×6, editor de botoneras y páginas, asignación app → botonera, telemetría y alertas, dispositivos y sistema.
 
-### Novedades en 1.1.0
-- **Spotify vinculado**: conectá tu cuenta desde el panel con OAuth 2.0 + PKCE (sin Client Secret). Los tokens se guardan cifrados con DPAPI y se renuevan solos.
-- **Botones de Spotify**: nueva acción `spotify` en el editor para reproducir/pausa, siguiente y anterior sobre la cuenta vinculada.
-- **Canción actual en el panel**: la tarjeta de integración muestra qué está sonando y permite desconectar la cuenta.
+### Novedades en 2.0.0
+- **App Android nativa** con Modos, widgets y barra de telemetría; reemplaza el shell Expo con WebView.
+- **VexaDeck Studio** rediseñado, con vista previa del celular y guardado automático.
+- **Core y Studio separados**: cerrar Studio libera WebView2 y deja el servidor liviano en la bandeja.
+- **.NET 10 LTS** y configuración v3 con migración automática desde perfiles.
+- **Reproduciendo por SMTC**: sin login de Spotify; funciona con cualquier reproductor de Windows.
 
 El historial completo de versiones está en [`CHANGELOG.md`](CHANGELOG.md).
 
@@ -56,14 +60,15 @@ Ejecutá el script de build integral:
 powershell -ExecutionPolicy Bypass -File installer/build.ps1
 ```
 
-Este script compila el frontend PWA, publica el servidor .NET auto-contenido y genera tanto el archivo portable `.zip` como el instalador `VexaDeck-Setup-1.1.1.exe` en la carpeta `dist/`.
+Este script compila la PWA y **VexaDeck Studio**, publica el servidor .NET auto-contenido y genera el portable `.zip`, el instalador `VexaDeck-Setup-2.0.0.exe` y `SHA256SUMS.txt` en `dist/`.
 
-Para la app Android hace falta además JDK 17 y el Android SDK:
+Para la app Android hace falta JDK 17 y el Android SDK (plataforma 35):
 ```bash
-npm --prefix web run build:native
-cd mobile && npm ci && npx expo prebuild --platform android
 cd android && ./gradlew assembleRelease
+# APK: android/app/build/outputs/apk/release/app-release.apk
 ```
+
+Con `VexaDeck.exe` corriendo, Studio se abre en `http://127.0.0.1:47802/studio/` (sólo loopback).
 
 ---
 
@@ -71,10 +76,12 @@ cd android && ./gradlew assembleRelease
 
 ```
 VexaDeck/
-├── server/              # Backend .NET 8 (Kestrel, WASAPI, WebView2, Tray)
+├── server/              # Core .NET 10 (Kestrel, WASAPI, sensores, SMTC, Tray, Studio)
 │   └── src/VexaDeck.Server/
-├── web/                 # Frontend Móvil PWA (React, TypeScript, Vite, Tailwind)
-├── mobile/              # App Android (Expo + módulo Kotlin vexadeck-net)
+├── studio-web/          # VexaDeck Studio (React, TypeScript, Vite, Zustand)
+├── android/             # App Android nativa (Kotlin + Jetpack Compose)
+├── web/                 # PWA congelada (React, TypeScript, Vite, Tailwind)
+├── mobile/              # Shell Expo histórico (ya no se compila)
 ├── installer/           # Script Inno Setup 6 y build.ps1
 ├── website/             # Sitio oficial (Astro + Tailwind)
 ├── design/               # Tokens, marca e inspiración visual

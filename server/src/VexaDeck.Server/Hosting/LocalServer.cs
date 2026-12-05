@@ -3,12 +3,12 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
-using System.Windows.Forms;
 using VexaDeck.Server.Services;
-using VexaDeck.Server.Tray;
+using VexaDeck.Server.Studio;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -80,6 +80,7 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
     private WebApplication? _app;
     private Task? _certificateWatcher;
     private Task? _telemetryLoop;
+    private readonly Dictionary<string, (DateTimeOffset Since, DateTimeOffset? LastFired)> _alertState = new();
 
     public LocalServer(string dataDir)
     {
@@ -100,7 +101,7 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
         _scripts = new ScriptService(dataDir, _config);
         _power = new PowerService();
         _clipboard = new ClipboardService();
-        _nowPlaying = new NowPlayingService();
+        _nowPlaying = new NowPlayingService(dataDir, _config);
         _identity = new HostIdentityService(_config);
         _identity.Ensure();
         _adb = new AdbService(_config, dataDir);
@@ -119,7 +120,7 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
 
         _profileResolver.ProfileChanged += (profileId, process, pinned) =>
         {
-            AppLog.Info($"Perfil activo: {profileId} ({process}, fijado: {pinned})");
+            AppLog.Info($"Botonera activa: {profileId} ({process}, fijada: {pinned})");
             var payload = JsonSerializer.SerializeToUtf8Bytes(new
             {
                 v = 1,
@@ -127,6 +128,13 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
                 d = new { profileId, process, pinned }
             });
             Broadcast(payload);
+            var boardPayload = JsonSerializer.SerializeToUtf8Bytes(new
+            {
+                v = 3,
+                t = "board.changed",
+                d = new { boardId = profileId, process, pinned }
+            });
+            Broadcast(boardPayload);
         };
 
         _foregroundWatcher.ForegroundChanged += (procName, fullPath) =>
@@ -140,24 +148,43 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
 
         _clipboard.ClipboardChanged += (text, ts) =>
         {
+            // Blueprint 12: PC→phone is opt-in, and the history never persists.
+            if (!_config.Read().Clipboard.Enabled) return;
             var payload = JsonSerializer.SerializeToUtf8Bytes(new
             {
                 v = 1,
                 t = "clipboard.changed",
                 d = new { text, ts }
             });
-            Broadcast(payload);
+            BroadcastActive(payload);
         };
 
-        _nowPlaying.NowPlayingChanged += (np) =>
+        _nowPlaying.MediaChanged += (media) =>
         {
-            var payload = JsonSerializer.SerializeToUtf8Bytes(new
+            // v3 clients get the full SMTC state (album, timeline, controls).
+            var statePayload = JsonSerializer.SerializeToUtf8Bytes(new
+            {
+                v = 3,
+                t = "media.state",
+                d = media
+            }, ConfigService.JsonOptions);
+            BroadcastActive(statePayload);
+
+            // The frozen PWA and the v1 Android shell still read this shape.
+            var legacy = new
             {
                 v = 1,
                 t = "media.nowplaying",
-                d = np
-            });
-            Broadcast(payload);
+                d = new
+                {
+                    title = media.Title,
+                    artist = media.Artist,
+                    playing = media.IsPlaying,
+                    artUrl = media.ArtUrl,
+                    app = media.App
+                }
+            };
+            BroadcastActive(JsonSerializer.SerializeToUtf8Bytes(legacy, ConfigService.JsonOptions));
         };
 
         AppLog.Init(dataDir);
@@ -180,7 +207,7 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
     {
         var config = _config.Read();
         var changed = false;
-        var profiles = config.Profiles.Select(profile => profile with
+        var profiles = config.Boards.Select(profile => profile with
         {
             Pages = profile.Pages.Select(page => page with
             {
@@ -195,7 +222,7 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
 
         if (changed)
         {
-            _config.Save(config with { Profiles = profiles });
+            _config.Save(config with { Boards = profiles });
         }
     }
 
@@ -249,6 +276,18 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
         foreach (var session in _sessions.Values) SendSession(session, text);
     }
 
+    /// <summary>Media and telemetry only go to clients that are actually viewing this PC.</summary>
+    private void BroadcastActive(byte[] payload)
+    {
+        string text;
+        try { text = Encoding.UTF8.GetString(payload); }
+        catch { return; }
+        foreach (var session in _sessions.Values)
+        {
+            if (!session.IsPaused) SendSession(session, text);
+        }
+    }
+
     /// <summary>v1 sessions receive raw JSON; v2 sessions receive a signed envelope.</summary>
     private static void SendSession(ClientSession session, string json) => _ = SendSessionAsync(session, json, CancellationToken.None);
 
@@ -297,7 +336,13 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
             var remote = context.Connection.RemoteIpAddress;
             if (localPort == 47802 && remote is not null && !IPAddress.IsLoopback(remote)) { context.Response.StatusCode = 403; return; }
             if (localPort == 47801 && remote is not null && !IsPrivateOrLoopback(remote)) { context.Response.StatusCode = 403; return; }
-            if ((context.Request.Path.StartsWithSegments("/admin") || context.Request.Path.StartsWithSegments("/api/admin")) && localPort != 47802) { context.Response.StatusCode = 403; return; }
+            if ((context.Request.Path.StartsWithSegments("/admin") ||
+                 context.Request.Path.StartsWithSegments("/api/admin") ||
+                 context.Request.Path.StartsWithSegments("/studio")) && localPort != 47802)
+            {
+                context.Response.StatusCode = 403;
+                return;
+            }
             await next();
         });
         _app.UseDefaultFiles();
@@ -509,7 +554,7 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
                 pcName = _identity.PcName
             });
         });
-        _app.MapPost("/api/admin/show-window", () => { TrayApplicationContext.Current?.ShowWindow(); return Results.Ok(); });
+        _app.MapPost("/api/admin/show-window", () => { StudioLauncher.Open(); return Results.Ok(); });
         _app.MapGet("/api/admin/overview", () => Results.Json(new { config = _config.Read(), ip = GetLanAddress(), ports = new[] { _config.Read().Server.HttpPort, _config.Read().Server.HttpsPort, 47802 }, connectedDevices = _sessions.Count, dataDir = _dataDir, running = true }));
         _app.MapGet("/api/admin/action-schemas", () => Results.Text(_schemas.RawJson, "application/json; charset=utf-8"));
         _app.MapGet("/api/admin/config", () => Results.Json(_config.Read(), ConfigService.JsonOptions));
@@ -542,6 +587,44 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
             }
         });
         _app.MapGet("/api/admin/telemetry", () => Results.Json(_telemetry.GetMetrics()));
+        _app.MapPost("/api/admin/mode/preview", (ModePreviewRequest request) =>
+        {
+            var cfg = _config.Read();
+            var mode = cfg.Modes.FirstOrDefault(item => item.Id == request.ModeId);
+            if (mode is null) return Results.BadRequest(new { code = "mode_not_found", message = "El modo no existe." });
+            foreach (var session in _sessions.Values)
+            {
+                _config.UpdateDevice(session.DeviceId, device => device with { ActiveModeId = mode.Id });
+            }
+            Broadcast(JsonSerializer.SerializeToUtf8Bytes(new
+            {
+                v = 3,
+                t = "mode.changed",
+                d = new { modeId = mode.Id, by = "studio" }
+            }, ConfigService.JsonOptions));
+            return Results.Json(new { ok = true, modeId = mode.Id });
+        });
+        _app.MapPost("/api/admin/alert/test", (AlertTestRequest? request) =>
+        {
+            var severity = request?.Severity is "info" or "warn" or "critical" ? request.Severity : "warn";
+            BroadcastAlert(
+                severity,
+                string.IsNullOrWhiteSpace(request?.Text) ? "Alerta de prueba desde Studio" : request.Text!,
+                request?.Metric,
+                request?.Value,
+                "studio_test",
+                true);
+            return Results.Json(new { ok = true });
+        });
+        _app.MapPost("/api/admin/media/source", (MediaSourceRequest request) =>
+        {
+            var source = (request.Source ?? "auto").Trim();
+            if (source.Length > 80) return Results.BadRequest(new { code = "invalid_source" });
+            var cfg = _config.Read();
+            _config.Save(cfg with { Media = new MediaConfig(source) });
+            _ = Task.Run(() => _nowPlaying.RefreshAsync());
+            return Results.Json(new { ok = true, source });
+        });
         _app.MapGet("/api/admin/scripts", () =>
         {
             var scriptsDir = _scripts.ScriptsDirectory;
@@ -807,6 +890,13 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
             if (art is null || art.Length == 0) return Results.NotFound();
             return Results.File(art, "image/jpeg");
         });
+        _app.MapGet("/media/art/{file}", (string file, HttpContext context) =>
+        {
+            var path = _nowPlaying.GetArtPath(Path.GetFileNameWithoutExtension(file));
+            if (path is null) return Results.NotFound();
+            context.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
+            return Results.File(path, "image/jpeg");
+        });
         _app.Map("/ws", HandleWebSocketAsync);
         _app.Map("/ws2", HandleWebSocketV2Async);
         await _app.StartAsync(_stop.Token);
@@ -820,6 +910,7 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
 
     private async Task RunTelemetryLoopAsync(CancellationToken token)
     {
+        var lastMediaPush = DateTimeOffset.MinValue;
         while (!token.IsCancellationRequested)
         {
             try
@@ -829,19 +920,17 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
                 // E3: nobody watching (no phone, no panel request) means no sensor polling either.
                 if (_sessions.IsEmpty) continue;
 
+                var cfg = _config.Read();
                 var metrics = _telemetry.GetMetrics();
-                var payload = JsonSerializer.SerializeToUtf8Bytes(new
-                {
-                    v = 1,
-                    t = "telemetry",
-                    d = new
-                    {
-                        ts = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
-                        m = metrics
-                    }
-                });
+                var ts = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
-                var text = Encoding.UTF8.GetString(payload);
+                EvaluateAlerts(cfg, metrics);
+
+                var now = DateTimeOffset.UtcNow;
+                var pushMedia = (now - lastMediaPush).TotalSeconds >= 5;
+                if (pushMedia) lastMediaPush = now;
+                var media = pushMedia ? _nowPlaying.CurrentState : null;
+
                 foreach (var session in _sessions.Values)
                 {
                     if (session.IsPaused || session.Socket.State != System.Net.WebSockets.WebSocketState.Open) continue;
@@ -849,7 +938,25 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
                     if (Interlocked.CompareExchange(ref session.Sending, 1, 0) != 0) continue;
                     try
                     {
-                        await SendSessionAsync(session, text, CancellationToken.None);
+                        var filtered = session.IsV2 ? FilterMetrics(metrics, cfg, session.DeviceId) : metrics;
+                        var payload = JsonSerializer.Serialize(new
+                        {
+                            v = session.IsV2 ? 3 : 1,
+                            t = "telemetry",
+                            d = new { ts, m = filtered }
+                        }, ConfigService.JsonOptions);
+                        await SendSessionAsync(session, payload, CancellationToken.None);
+
+                        if (media is not null)
+                        {
+                            var mediaPayload = JsonSerializer.Serialize(new
+                            {
+                                v = 3,
+                                t = "media.state",
+                                d = media
+                            }, ConfigService.JsonOptions);
+                            await SendSessionAsync(session, mediaPayload, CancellationToken.None);
+                        }
                     }
                     finally
                     {
@@ -860,6 +967,120 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
             catch (OperationCanceledException) { break; }
             catch { }
         }
+    }
+
+    /// <summary>
+    /// v3 clients only receive the metrics used by their active mode. The frozen
+    /// PWA keeps receiving the full dictionary so its old widgets keep working.
+    /// </summary>
+    private static Dictionary<string, object> FilterMetrics(
+        Dictionary<string, object> metrics,
+        AppConfig config,
+        string deviceId)
+    {
+        var device = config.Devices.FirstOrDefault(item => item.Id == deviceId);
+        var mode = config.Modes.FirstOrDefault(item => item.Id == device?.ActiveModeId)
+                   ?? config.Modes.FirstOrDefault(item => item.Id == config.DefaultModeId)
+                   ?? config.Modes.FirstOrDefault();
+        if (mode is null) return metrics;
+
+        var wanted = new HashSet<string>(mode.TelemetryBar ?? [], StringComparer.OrdinalIgnoreCase);
+        foreach (var widget in mode.Home?.Widgets ?? [])
+        {
+            if (widget.Type != "telemetry") continue;
+            foreach (var metric in ParamReader.GetStringList(widget.Config, "metrics"))
+            {
+                wanted.Add(metric);
+            }
+        }
+
+        return metrics
+            .Where(pair => wanted.Contains(pair.Key))
+            .ToDictionary(pair => pair.Key, pair => pair.Value);
+    }
+
+    private static string MetricLabel(string metric) => metric switch
+    {
+        "cpu.load" => "CPU",
+        "cpu.temp" => "CPU",
+        "gpu.load" => "GPU",
+        "gpu.temp" => "GPU",
+        "gpu.vram" => "VRAM",
+        "ram.used" => "RAM",
+        "disk.usage" => "Disco",
+        "net.down" => "Red ↓",
+        "net.up" => "Red ↑",
+        "ping.app" => "Ping",
+        "ping.internet" => "Internet",
+        _ => metric
+    };
+
+    private static string MetricUnit(string metric) =>
+        metric.EndsWith(".temp", StringComparison.OrdinalIgnoreCase) ? " °C" :
+        metric.EndsWith(".load", StringComparison.OrdinalIgnoreCase) ||
+        metric.EndsWith(".used", StringComparison.OrdinalIgnoreCase) ||
+        metric.EndsWith(".usage", StringComparison.OrdinalIgnoreCase) ? " %" :
+        metric.StartsWith("ping.", StringComparison.OrdinalIgnoreCase) ? " ms" : "";
+
+    private void EvaluateAlerts(AppConfig config, Dictionary<string, object> metrics)
+    {
+        if (config.Alerts.Count == 0) return;
+        var now = DateTimeOffset.UtcNow;
+
+        foreach (var rule in config.Alerts)
+        {
+            if (!metrics.TryGetValue(rule.Metric, out var raw)) continue;
+            var value = raw switch
+            {
+                double d => d,
+                float f => f,
+                int i => i,
+                long l => l,
+                JsonElement e when e.ValueKind == JsonValueKind.Number && e.TryGetDouble(out var parsed) => parsed,
+                _ => double.TryParse(ParamReader.AsString(raw), System.Globalization.NumberStyles.Any,
+                    System.Globalization.CultureInfo.InvariantCulture, out var parsed) ? parsed : double.NaN
+            };
+            if (double.IsNaN(value)) continue;
+
+            var matches = rule.Op switch
+            {
+                "<" => value < rule.Value,
+                "<=" => value <= rule.Value,
+                "==" => Math.Abs(value - rule.Value) < 0.001,
+                ">=" => value >= rule.Value,
+                _ => value > rule.Value
+            };
+
+            if (!matches)
+            {
+                _alertState.Remove(rule.Id);
+                continue;
+            }
+
+            if (!_alertState.TryGetValue(rule.Id, out var state))
+            {
+                _alertState[rule.Id] = (now, null);
+                continue;
+            }
+
+            if ((now - state.Since).TotalSeconds < Math.Max(0, rule.ForSeconds)) continue;
+            if (state.LastFired is { } last && (now - last).TotalSeconds < Math.Max(1, rule.CooldownSec)) continue;
+
+            _alertState[rule.Id] = (state.Since, now);
+            var text = $"{MetricLabel(rule.Metric)} {Math.Round(value)}{MetricUnit(rule.Metric)}";
+            BroadcastAlert(rule.Severity, text, rule.Metric, Math.Round(value, 1), rule.Id, rule.Banner);
+        }
+    }
+
+    private void BroadcastAlert(string severity, string text, string? metric, double? value, string alertId, bool banner = true)
+    {
+        var payload = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            v = 3,
+            t = "alert",
+            d = new { alertId, severity, metric, text, value, banner }
+        }, ConfigService.JsonOptions);
+        Broadcast(payload);
     }
 
     private async Task HandleWebSocketAsync(HttpContext context)
@@ -901,7 +1122,7 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
                     if (_sessions.TryRemove(deviceId, out var previous)) previous.Socket.Abort();
                     _sessions[deviceId] = session;
                     _config.TouchDevice(deviceId);
-                    response = new { v = 1, t = "welcome", id, d = BuildWelcomePayload() };
+                    response = new { v = 1, t = "welcome", id, d = BuildWelcomePayload(deviceId: deviceId, legacy: true) };
                 }
                 else if (kind == "ping" && deviceId is not null)
                 {
@@ -943,7 +1164,7 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
                 }
                 else if (kind == "clipboard.getHistory" && deviceId is not null)
                 {
-                    var history = _clipboard.GetHistory();
+                    var history = _config.Read().Clipboard.Enabled ? _clipboard.GetHistory() : [];
                     response = new { v = 1, t = "clipboard.history", id, d = new { items = history } };
                 }
                 else if (kind == "action" && deviceId is not null)
@@ -973,7 +1194,7 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
                     if (profId is not null && pageId is not null && data.TryGetProperty("buttons", out var btnsElement))
                     {
                         var cfg = _config.Read();
-                        var prof = cfg.Profiles.FirstOrDefault(x => x.Id == profId);
+                        var prof = cfg.Boards.FirstOrDefault(x => x.Id == profId);
                         if (prof is not null)
                         {
                             var page = prof.Pages.FirstOrDefault(x => x.Id == pageId);
@@ -984,8 +1205,8 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
                                 {
                                     newButtons = newButtons.Select(NormalizeIncomingIcon).ToList();
                                     var updatedPages = prof.Pages.Select(pgItem => pgItem.Id == pageId ? pgItem with { Buttons = newButtons } : pgItem).ToList();
-                                    var updatedProfiles = cfg.Profiles.Select(pItem => pItem.Id == profId ? pItem with { Pages = updatedPages } : pItem).ToList();
-                                    var updatedConfig = cfg with { Profiles = updatedProfiles };
+                                    var updatedBoards = cfg.Boards.Select(pItem => pItem.Id == profId ? pItem with { Pages = updatedPages } : pItem).ToList();
+                                    var updatedConfig = cfg with { Boards = updatedBoards };
                                     _config.Save(updatedConfig);
                                     BroadcastConfig(_config.Read());
                                     response = new { v = 1, t = "layout.reordered", id, d = new { ok = true } };
@@ -1011,30 +1232,58 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
             _sessions.TryRemove(deviceId, out _);
     }
 
-    private object BuildWelcomePayload(bool inlineIcons = false)
+    private object BuildWelcomePayload(bool inlineIcons = false, string? deviceId = null, bool legacy = false)
     {
         var cfg = _config.Read();
         // La app Android sirve su HTML desde file:///android_asset: las rutas
         // /icons/... apuntarían al paquete local, así que ahí van embebidas.
         if (inlineIcons) cfg = InlineIcons(cfg);
         var host = _identity.Ensure();
+        var media = _nowPlaying.CurrentState;
+        var device = deviceId is null ? null : cfg.Devices.FirstOrDefault(item => item.Id == deviceId);
+        var activeModeId = device?.ActiveModeId;
+        if (string.IsNullOrWhiteSpace(activeModeId) || cfg.Modes.All(mode => mode.Id != activeModeId))
+        {
+            activeModeId = cfg.DefaultModeId;
+        }
         return new
         {
-            config = cfg with { Devices = [] },
+            config = legacy ? (object)LegacyConfig(cfg with { Devices = [] }) : cfg with { Devices = [] },
             activeProfileId = _profileResolver.ActiveProfileId,
+            activeModeId,
             pinned = _profileResolver.IsPinned,
             states = _audio.GetInitialStates(),
-            clipboard = _clipboard.GetHistory().FirstOrDefault()?.Text,
-            nowPlaying = _nowPlaying.CurrentState,
+            clipboard = cfg.Clipboard.Enabled ? _clipboard.GetHistory().FirstOrDefault()?.Text : null,
+            nowPlaying = new
+            {
+                title = media.Title,
+                artist = media.Artist,
+                playing = media.IsPlaying,
+                artUrl = media.ArtUrl,
+                app = media.App
+            },
+            media,
             serverVersion = AppVersion,
             serverId = host.ServerId,
             pcName = host.PcName,
             pcColor = host.PcColor,
             pcIcon = host.PcIcon,
             configRevision = cfg.Revision,
-            protocol = new[] { 1, 2 },
-            caps = new[] { "signed-v2", "multi-pc", "ident", "resync", "usb-adb", "wake" }
+            protocol = new[] { 1, 2, 3 },
+            caps = new[] { "signed-v2", "multi-pc", "ident", "resync", "usb-adb", "wake", "modes", "widgets", "media" }
         };
+    }
+
+    /// <summary>
+    /// The frozen PWA reads <c>profiles</c>/<c>defaultProfileId</c>. v3 renamed
+    /// them to boards, so v1 payloads carry both keys.
+    /// </summary>
+    private static JsonObject LegacyConfig(AppConfig config)
+    {
+        var node = JsonSerializer.SerializeToNode(config, ConfigService.JsonOptions) as JsonObject ?? [];
+        if (node["boards"] is { } boards) node["profiles"] = boards.DeepClone();
+        node["defaultProfileId"] = config.DefaultBoardId;
+        return node;
     }
 
     private async Task HandleWebSocketV2Async(HttpContext context)
@@ -1069,7 +1318,7 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
 
             if (session is null) return;
 
-            var welcome = JsonSerializer.Serialize(new { v = 2, t = "welcome", id = (string?)null, d = BuildWelcomePayload(inlineIcons: true) }, ConfigService.JsonOptions);
+            var welcome = JsonSerializer.Serialize(new { v = 2, t = "welcome", id = (string?)null, d = BuildWelcomePayload(inlineIcons: true, deviceId: session.DeviceId) }, ConfigService.JsonOptions);
             await SendSessionAsync(session, welcome, context.RequestAborted);
             _config.UpdateDevice(session.DeviceId, device => device with { LastSeen = DateTimeOffset.UtcNow, Transport = "lan" });
             if (_sessions.TryRemove(session.DeviceId, out var previous)) { try { previous.Socket.Abort(); } catch { } }
@@ -1102,7 +1351,7 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
                     }
                     if (kind == "resync")
                     {
-                        var resync = JsonSerializer.Serialize(new { v = 2, t = "welcome", id = (string?)null, d = BuildWelcomePayload(inlineIcons: true) }, ConfigService.JsonOptions);
+                        var resync = JsonSerializer.Serialize(new { v = 2, t = "welcome", id = (string?)null, d = BuildWelcomePayload(inlineIcons: true, deviceId: session.DeviceId) }, ConfigService.JsonOptions);
                         await SendSessionAsync(session, resync, context.RequestAborted);
                         continue;
                     }
@@ -1230,6 +1479,54 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
             case "ping":
                 return new { v = 2, t = "pong", id, d = hasData ? data : default };
 
+            case "mode.set":
+            {
+                var modeId = hasData ? ReadString(data, "modeId") : null;
+                var cfg = _config.Read();
+                if (string.IsNullOrWhiteSpace(modeId) || cfg.Modes.All(mode => mode.Id != modeId))
+                {
+                    return new { v = 3, t = "error", id, d = new { code = "mode_not_found", message = "El modo elegido ya no existe." } };
+                }
+                _config.UpdateDevice(session.DeviceId, device => device with { ActiveModeId = modeId });
+                return new { v = 3, t = "mode.changed", id, d = new { modeId, by = "device" } };
+            }
+
+            case "board.pin":
+            {
+                var boardId = hasData ? ReadString(data, "boardId") : null;
+                _profileResolver.PinProfile(string.IsNullOrWhiteSpace(boardId) ? null : boardId);
+                return new
+                {
+                    v = 3,
+                    t = "board.changed",
+                    id,
+                    d = new
+                    {
+                        boardId = string.IsNullOrWhiteSpace(boardId) ? _profileResolver.ActiveProfileId : boardId,
+                        process = "",
+                        pinned = _profileResolver.IsPinned
+                    }
+                };
+            }
+
+            case "media.cmd":
+            {
+                if (!hasData) return null;
+                var command = ReadString(data, "cmd") ?? "";
+                double? value = null;
+                if (data.TryGetProperty("value", out var valueElement) && valueElement.ValueKind == JsonValueKind.Number)
+                {
+                    value = valueElement.GetDouble();
+                }
+                _ = Task.Run(async () =>
+                {
+                    await _nowPlaying.ExecuteAsync(command, value);
+                    await Task.Delay(120);
+                    await _nowPlaying.RefreshAsync();
+                });
+                return null;
+            }
+
             case "profile.pin":
             {
                 var profileId = hasData ? ReadString(data, "profileId") : null;
@@ -1271,7 +1568,7 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
             }
 
             case "clipboard.getHistory":
-                return new { v = 2, t = "clipboard.history", id, d = new { items = _clipboard.GetHistory() } };
+                return new { v = 2, t = "clipboard.history", id, d = new { items = _config.Read().Clipboard.Enabled ? _clipboard.GetHistory() : new List<ClipboardItem>() } };
 
             case "action":
             {
@@ -1298,15 +1595,15 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
                 var pageId = ReadString(data, "pageId");
                 if (profileId is null || pageId is null || !data.TryGetProperty("buttons", out var buttonsElement)) return null;
                 var cfg = _config.Read();
-                var profile = cfg.Profiles.FirstOrDefault(item => item.Id == profileId);
+                var profile = cfg.Boards.FirstOrDefault(item => item.Id == profileId);
                 var page = profile?.Pages.FirstOrDefault(item => item.Id == pageId);
                 if (profile is null || page is null) return null;
                 var buttons = JsonSerializer.Deserialize<List<ButtonConfig>>(buttonsElement.GetRawText(), ConfigService.JsonOptions);
                 if (buttons is null) return null;
                 buttons = buttons.Select(NormalizeIncomingIcon).ToList();
                 var pages = profile.Pages.Select(item => item.Id == pageId ? item with { Buttons = buttons } : item).ToList();
-                var profiles = cfg.Profiles.Select(item => item.Id == profileId ? item with { Pages = pages } : item).ToList();
-                _config.Save(cfg with { Profiles = profiles });
+                var profiles = cfg.Boards.Select(item => item.Id == profileId ? item with { Pages = pages } : item).ToList();
+                _config.Save(cfg with { Boards = profiles });
                 BroadcastConfig();
                 return new { v = 2, t = "layout.reordered", id, d = new { ok = true } };
             }
@@ -1320,16 +1617,16 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
     private void SetBuiltInProfile(string? profileId, bool enabled)
     {
         if (string.IsNullOrWhiteSpace(profileId)) return;
-        if (!ConfigService.OptionalProfileIds.Contains(profileId)) return;
+        if (!ConfigService.OptionalBoardIds.Contains(profileId)) return;
 
         var config = _config.Read();
-        var disabled = (config.DisabledProfiles ?? []).Where(id => id != profileId).ToList();
+        var disabled = (config.DisabledBoards ?? []).Where(id => id != profileId).ToList();
         if (!enabled) disabled.Add(profileId);
 
         _config.Save(config with
         {
-            Profiles = enabled ? config.Profiles : config.Profiles.Where(profile => profile.Id != profileId).ToList(),
-            DisabledProfiles = disabled
+            Boards = enabled ? config.Boards : config.Boards.Where(profile => profile.Id != profileId).ToList(),
+            DisabledBoards = disabled
         });
         BroadcastConfig();
     }
@@ -1346,7 +1643,7 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
         {
             v = 1,
             t = "config.updated",
-            d = new { config = safe, configRevision = config.Revision }
+            d = new { config = LegacyConfig(safe), configRevision = config.Revision }
         }, ConfigService.JsonOptions));
 
         string? withIcons = null;
@@ -1360,7 +1657,7 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
 
             withIcons ??= Encoding.UTF8.GetString(JsonSerializer.SerializeToUtf8Bytes(new
             {
-                v = 1,
+                v = 3,
                 t = "config.updated",
                 d = new { config = InlineIcons(safe), configRevision = config.Revision }
             }, ConfigService.JsonOptions));
@@ -1371,7 +1668,7 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
     /// <summary>Copia la configuración reemplazando los íconos por data URLs.</summary>
     private AppConfig InlineIcons(AppConfig config) => config with
     {
-        Profiles = config.Profiles.Select(profile => profile with
+        Boards = config.Boards.Select(profile => profile with
         {
             Pages = profile.Pages.Select(page => page with
             {
@@ -1417,7 +1714,7 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
     {
         if (buttonId.StartsWith("quick_power_", StringComparison.Ordinal)) return true;
         if (string.IsNullOrEmpty(buttonId)) return false;
-        var button = _config.Read().Profiles
+        var button = _config.Read().Boards
             .SelectMany(profile => profile.Pages)
             .SelectMany(page => page.Buttons)
             .FirstOrDefault(item => item.Id == buttonId);
@@ -1471,9 +1768,9 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
         updated = _config.Migrate(updated);
         var errors = new List<object>();
         var warnings = new List<string>();
-        var profiles = new List<ProfileConfig>();
+        var profiles = new List<BoardConfig>();
 
-        foreach (var profile in updated.Profiles)
+        foreach (var profile in updated.Boards)
         {
             foreach (var page in profile.Pages)
             {
@@ -1513,7 +1810,7 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
             profiles.Add(fixedProfile.Profile with { Pages = enrichedPages });
         }
 
-        return new(updated with { Profiles = profiles }, errors, warnings);
+        return new(updated with { Boards = profiles }, errors, warnings);
     }
 
     /// <summary>Igual que <see cref="RunSpotifyCommandAsync"/> pero sin bloquear el WebSocket.</summary>
@@ -1581,7 +1878,7 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
         if (!string.IsNullOrEmpty(buttonId))
         {
             var cfg = _config.Read();
-            var button = cfg.Profiles
+            var button = cfg.Boards
                 .SelectMany(p => p.Pages)
                 .SelectMany(p => p.Buttons)
                 .FirstOrDefault(b => b.Id == buttonId);
@@ -1670,7 +1967,7 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
                     if (!string.IsNullOrEmpty(cmd))
                     {
                         _media.Execute(cmd);
-                        _ = Task.Delay(200).ContinueWith(_ => _nowPlaying.RefreshNowPlayingAsync());
+                        _ = Task.Delay(200).ContinueWith(_ => _nowPlaying.RefreshAsync());
                     }
                     break;
                 }
@@ -1882,7 +2179,7 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
                 {
                     var pageId = ParamReader.GetString(prms, "pageId");
                     if (string.IsNullOrWhiteSpace(pageId)) return "Elegí una página para abrir.";
-                    var profile = _config.Read().Profiles.FirstOrDefault(p => p.Pages.Any(pg => pg.Id == pageId));
+                    var profile = _config.Read().Boards.FirstOrDefault(p => p.Pages.Any(pg => pg.Id == pageId));
                     if (profile is null) return "La página elegida ya no existe.";
                     Broadcast(JsonSerializer.SerializeToUtf8Bytes(new
                     {
@@ -1919,7 +2216,7 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
                 {
                     var pageId = ParamReader.GetString(prms, "pageId");
                     if (string.IsNullOrWhiteSpace(pageId)) return "Elegí una página para abrir.";
-                    var profile = _config.Read().Profiles.FirstOrDefault(p => p.Pages.Any(pg => pg.Id == pageId));
+                    var profile = _config.Read().Boards.FirstOrDefault(p => p.Pages.Any(pg => pg.Id == pageId));
                     if (profile is null) return "La página elegida ya no existe.";
                     Broadcast(JsonSerializer.SerializeToUtf8Bytes(new
                     {
@@ -1941,7 +2238,7 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
                         break;
                     }
                     if (
-                        !_config.Read().Profiles.Any(p => p.Id == profileId))
+                        !_config.Read().Boards.Any(p => p.Id == profileId))
                     {
                         return "El perfil elegido ya no existe.";
                     }
@@ -1961,7 +2258,7 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
                 {
                     var profileId = ParamReader.GetString(prms, "profileId");
                     if (!string.IsNullOrWhiteSpace(profileId) &&
-                        !_config.Read().Profiles.Any(p => p.Id == profileId))
+                        !_config.Read().Boards.Any(p => p.Id == profileId))
                     {
                         return "El perfil elegido ya no existe.";
                     }
@@ -2127,5 +2424,8 @@ internal sealed record OpenFolderRequest(string? Target);
 internal sealed record ScriptTestRequest(string? File);
 internal sealed record PickFileRequest(string? Kind);
 internal sealed record IconRequest(string? Target);
+internal sealed record ModePreviewRequest(string? ModeId);
+internal sealed record AlertTestRequest(string? Severity, string? Text, string? Metric, double? Value);
+internal sealed record MediaSourceRequest(string? Source);
 internal sealed record SpotifyClientIdRequest(string? ClientId);
 internal sealed record SpotifyCommandRequest(string? Command);

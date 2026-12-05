@@ -1,42 +1,45 @@
 # VexaDeck para Android
 
-La app nativa es un **shell Kotlin/Expo** que empaqueta el mismo cliente web de
-la PWA dentro de un APK. Toda la red (sockets, emparejamiento, USB, mDNS,
-Wake-on-LAN) vive en la capa nativa; el WebView no abre sockets.
+La app es **nativa**: Kotlin + Jetpack Compose, sin WebView, sin Google Play
+Services y sin Firebase. Habla el protocolo v3 sobre el canal firmado v2 por
+`wss://<pc>:47800/ws2` (LAN) o por el reverse de ADB cuando usás el cable.
 
-- `applicationId` provisorio: `app.vexadeck.android` (se define una sola vez en
-  `mobile/app.config.ts`).
-- `minSdk 26` (Android 8.0), `targetSdk 35`.
-- Protocolo v2 con mensajes firmados. No requiere instalar ninguna CA.
+- `applicationId`: `app.vexadeck.android` (`android/app/build.gradle`).
+- `minSdk 26` (Android 8.0), `targetSdk 35`, `compileSdk 35`.
+- Solo horizontal (`sensorLandscape`), inmersiva y con pantalla siempre
+  encendida mientras la app está en primer plano.
 
-## Requisitos para compilar
+## Estructura
 
-- Node.js 20+
-- JDK 17
-- Android SDK (platform 35, build-tools 35) y `ANDROID_HOME` configurado
-- Opcional: Inno Setup no interviene; el APK se compila aparte.
-
-## Compilación local
-
-```bash
-# 1. Compilar el cliente web para el WebView
-cd web
-npm ci
-npm run build:native        # genera web/dist-native/
-
-# 2. Preparar el proyecto nativo (copia dist-native a los assets)
-cd ../mobile
-npm ci
-npx expo prebuild --platform android
-
-# 3. Compilar el APK
-cd android
-./gradlew assembleRelease
-# APK: android/app/build/outputs/apk/release/app-release.apk
+```
+android/
+├─ app/src/main/java/app/vexadeck/android/
+│  ├─ MainActivity.kt          actividad única, barras ocultas
+│  ├─ data/Models.kt           contrato del AppConfig v3
+│  ├─ data/HostStore.kt        PCs emparejadas + Keystore
+│  ├─ net/V2Crypto.kt          HKDF, HMAC y sobre firmado
+│  ├─ net/VexaClient.kt        WebSocket, emparejamiento y mensajes v3
+│  └─ ui/                      Compose: Principal, Botonera, utilidades
+├─ app/src/test/               vectores del protocolo (JVM)
+└─ app/src/main/res/font/      Geist y Geist Mono (SIL OFL)
 ```
 
-Ese comando firma con la clave de depuración. Para firmar con la keystore de
-release, pasá las propiedades inyectadas (las mismas que usa el CI):
+## Compilación
+
+Requisitos: JDK 17 y Android SDK con la plataforma 35 y build-tools 35.
+`android/local.properties` ya apunta al SDK local en Windows.
+
+```bash
+cd android
+./gradlew assembleDebug     # APK de depuración
+./gradlew assembleRelease   # APK de release (firma de depuración por defecto)
+./gradlew testDebugUnitTest # vectores del protocolo
+```
+
+Salida: `android/app/build/outputs/apk/release/app-release.apk`.
+
+Para firmar con la keystore de release, pasá las propiedades inyectadas (las
+mismas que usa el CI):
 
 ```bash
 ./gradlew assembleRelease \
@@ -46,88 +49,43 @@ release, pasá las propiedades inyectadas (las mismas que usa el CI):
   -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
 ```
 
-El plugin `mobile/plugins/withWebAssets.ts` copia `web/dist-native` a
-`android/app/src/main/assets/web` en cada `prebuild`. Si falta la carpeta, el
-prebuild falla con un mensaje claro: ejecutá `npm run build:native` primero.
+**Guardá la keystore fuera del repositorio.** Si se pierde, Android rechaza las
+actualizaciones sobre el mismo `applicationId`.
 
-`npx expo install --fix` alinea las versiones de los paquetes con la SDK de
-Expo instalada (el `package.json` fija versiones exactas para builds
-reproducibles).
+## Tests
 
-## Keystore (obligatorio para publicar actualizaciones)
+`./gradlew testDebugUnitTest` corre `V2CryptoTest` contra
+`docs/protocol-v2-vectors.json` (copiado a `app/src/test/resources`). Es el
+mismo archivo que verifica el servidor con `VexaDeck.exe --verify-v2`, así que
+un cambio de protocolo rompe los dos lados.
 
-```bash
-keytool -genkeypair -v -storetype PKCS12 \
-  -keystore vexadeck-release.keystore \
-  -alias vexadeck -keyalg RSA -keysize 2048 -validity 10000
-```
-
-**Guardá la keystore y sus contraseñas fuera del repositorio.** Si se pierde, no
-se pueden publicar actualizaciones sobre el mismo APK: Android rechaza la firma
-nueva. En CI se usan los secretos `ANDROID_KEYSTORE_BASE64`,
-`ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` y `ANDROID_KEY_PASSWORD`.
-
-La keystore de release 1.0.0 tiene esta huella SHA-256 (verificala con
-`apksigner verify --print-certs`):
-
-```
-4E:42:F4:68:AF:6C:65:A5:E7:CA:5C:1C:FA:77:66:71:FF:98:9C:FB:81:18:57:A6:85:1D:11:80:EB:92:6D:AC
-```
-
-## Instalación por APK (sideload)
-
-1. Descargá `VexaDeck-Android.apk` desde el release.
-2. Al abrirlo, Android pide **"Permitir instalar apps de esta fuente"**.
-3. Abrí VexaDeck y escaneá el QR de **Panel → Emparejar → Android (app)**.
-
-## Permisos y por qué
+## Permisos
 
 | Permiso | Uso |
 |---|---|
 | `INTERNET` | WebSocket a la PC en la LAN |
-| `ACCESS_NETWORK_STATE` / `ACCESS_WIFI_STATE` | detectar cambios de red y reconectar |
-| `CHANGE_WIFI_MULTICAST_STATE` | recibir mDNS para encontrar la PC |
-| `VIBRATE` | respuesta háptica y alertas |
-| `CAMERA` | escanear el QR de emparejamiento (se pide al escanear) |
+| `ACCESS_NETWORK_STATE` / `ACCESS_WIFI_STATE` | detectar cambios de red |
+| `CHANGE_WIFI_MULTICAST_STATE` | mDNS (previsto) |
+| `CAMERA` | escanear el QR de emparejamiento; se pide al abrir el escáner |
+| `VIBRATE` | háptico y alertas |
 
 No hay ubicación, contactos, almacenamiento ni notificaciones.
 
-## Tráfico en claro (ws://)
+## Seguridad
 
-El APK permite tráfico en claro porque el protocolo v2 está autenticado y
-firmado a nivel de mensaje: el secreto de emparejamiento viaja solo por el QR o
-el cable, y ningún mensaje se acepta sin un MAC válido con contador
-monotónico. Limitación conocida: `ws://` **no cifra** el contenido; alguien en
-la misma red podría leer telemetría o texto del portapapeles, pero **no puede
-ejecutar acciones ni suplantar a la PC**. Para cifrado total, usá la PWA por
-HTTPS o una VPN (Tailscale/WireGuard).
+- La `deviceKey` se deriva con HKDF del secreto del QR y se guarda cifrada con
+  una clave AES-GCM del **Android Keystore** (nunca sale del dispositivo).
+- Los mensajes viajan en sobres firmados con HMAC-SHA256 y contador estricto:
+  un mensaje repetido, salteado o alterado cierra la conexión.
+- `ws://` no cifra el contenido: alguien en la misma red podría leer telemetría
+  o el portapapeles, pero **no puede ejecutar acciones ni suplantar a la PC**.
+  Para cifrado total, usá la PWA por HTTPS o una VPN (Tailscale/WireGuard).
+- El portapapeles PC→celular está desactivado por defecto.
 
-## Wake-on-LAN
+## Instalación
 
-La app envía el magic packet desde Kotlin (`modules/vexadeck-net`) a los
-broadcasts de la red local. La PC debe tener:
-
-1. Wake-on-LAN activado en la BIOS/UEFI.
-2. "Permitir que este dispositivo despierte el equipo" en las propiedades del
-   adaptador de Windows.
-3. Conectada por cable (WiFi rara vez soporta WoL; algunos equipos sí con
-   "WoWLAN").
-
-La MAC se recibe en el QR de emparejamiento (`mac=`) y en `/api/ident`. Sin el
-QR, la app no conoce la MAC y no puede encender la PC.
-
-## Google Play (pendiente)
-
-No se publica todavía. Antes de hacerlo hace falta:
-
-- Cuenta de desarrollador y nombre definitivo.
-- Política de privacidad pública.
-- Ficha con capturas del deck.
-- Cambiar `APPLICATION_ID` en `app.config.ts` si se define otro nombre.
-- Generar el AAB: `./gradlew bundleRelease`.
-
-## Tests
-
-`npm test` en `mobile/` corre Jest con `docs/protocol-v2-vectors.json`, el mismo
-archivo que verifica el servidor C# (`VexaDeck.Server.exe --verify-v2`). Si un
-lado cambia el protocolo, el otro falla en el test.
+1. Descargá `VexaDeck-Android.apk` desde el release.
+2. Al abrirlo, Android pide **"Permitir instalar apps de esta fuente"**.
+3. En Studio: **Dispositivos → Emparejar por QR**.
+4. En la app: escaneá el QR (o pegá el enlace). El enlace vence a los 5 minutos
+   y se usa una sola vez.

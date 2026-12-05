@@ -15,7 +15,7 @@ $appVersion = $versionMatch.Matches[0].Groups[1].Value
 # zips viejos confunden al publicar y no deben subirse al release.
 Get-ChildItem -Path $distDir -File | Where-Object {
     $_.Name -match '^(NexoDeck|OpenDeck)-' -or
-    (($_.Name -match '^VexaDeck-' -and $_.Extension -in '.exe', '.zip') -or
+    (($_.Name -match '^VexaDeck-' -and $_.Extension -in '.exe', '.zip', '.apk') -or
     $_.Name -eq 'SHA256SUMS.txt')
 } | Remove-Item -Force
 
@@ -37,12 +37,22 @@ if ($LASTEXITCODE -ne 0) { throw "Web build failed." }
 npm --prefix web run build:native
 if ($LASTEXITCODE -ne 0) { throw "Native web build failed." }
 
+# VexaDeck Studio (React + Vite) se sirve desde wwwroot\studio. Se compila
+# antes del publish para que el instalador y el portable lo incluyan.
+Write-Host "`n1b. Building VexaDeck Studio..." -ForegroundColor Yellow
+Push-Location (Join-Path $repoRoot "studio-web")
+try {
+    if (-not (Test-Path "node_modules")) { npm ci; if ($LASTEXITCODE -ne 0) { throw "Studio npm ci failed." } }
+    npm run build
+    if ($LASTEXITCODE -ne 0) { throw "Studio build failed." }
+} finally { Pop-Location }
+
 # 2. Publish .NET Desktop Server
 Write-Host "`n2. Publishing .NET Server (Release win-x64, self-contained)..." -ForegroundColor Yellow
 dotnet publish server/src/VexaDeck.Server/VexaDeck.Server.csproj -c Release -r win-x64 --self-contained true
 if ($LASTEXITCODE -ne 0) { throw "Dotnet publish failed." }
 
-$publishDir = Join-Path $repoRoot "server\src\VexaDeck.Server\bin\Release\net8.0-windows10.0.19041.0\win-x64\publish"
+$publishDir = Join-Path $repoRoot "server\src\VexaDeck.Server\bin\Release\net10.0-windows10.0.19041.0\win-x64\publish"
 
 # 3. Create Portable Zip
 Write-Host "`n3. Creating Portable Package..." -ForegroundColor Yellow
@@ -94,13 +104,26 @@ if ($isccPath) {
     Write-Warning "Inno Setup compiler (ISCC.exe) not found. Installer generation skipped."
 }
 
+# 4b. APK nativo (si ya se compiló con Gradle)
+Write-Host "`n4b. Copying Android APK..." -ForegroundColor Yellow
+$apkSource = Join-Path $repoRoot "android\app\build\outputs\apk\release\app-release.apk"
+if (Test-Path $apkSource) {
+    Copy-Item $apkSource (Join-Path $distDir "VexaDeck-Android-$appVersion.apk") -Force
+    Copy-Item $apkSource (Join-Path $distDir "VexaDeck-Android.apk") -Force
+    Write-Host "  -> APK added to dist." -ForegroundColor Green
+} else {
+    Write-Warning "No release APK found. Run ./gradlew assembleRelease in android/ and repeat."
+}
+
 # 5. Checksums for the release assets
 Write-Host "`n5. Writing SHA256SUMS.txt..." -ForegroundColor Yellow
 $checksumNames = @(
     "VexaDeck-$appVersion-portable.zip",
     "VexaDeck-Portable.zip",
     "VexaDeck-Setup-$appVersion.exe",
-    "VexaDeck-Setup.exe"
+    "VexaDeck-Setup.exe",
+    "VexaDeck-Android-$appVersion.apk",
+    "VexaDeck-Android.apk"
 )
 $checksumLines = @()
 foreach ($name in $checksumNames) {

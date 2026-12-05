@@ -1,10 +1,10 @@
 #define MyAppName "VexaDeck"
 #ifndef MyAppVersion
-  #define MyAppVersion "1.1.2"
+  #define MyAppVersion "2.0.0"
 #endif
 #define MyAppPublisher "VexaDeck"
-#define MyAppExeName "VexaDeck.Server.exe"
-#define MyPublishDir "..\server\src\VexaDeck.Server\bin\Release\net8.0-windows10.0.19041.0\win-x64\publish"
+#define MyAppExeName "VexaDeck.exe"
+#define MyPublishDir "..\server\src\VexaDeck.Server\bin\Release\net10.0-windows10.0.19041.0\win-x64\publish"
 
 [Setup]
 AppId={{CBA61DE7-4562-4764-9238-EF3BFE8B28B2}

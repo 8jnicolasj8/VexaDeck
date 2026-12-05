@@ -1,67 +1,106 @@
 using System.Runtime.InteropServices;
-using System.Windows.Forms;
+using System.Text;
 
 namespace VexaDeck.Server.Services;
 
 internal sealed record ClipboardItem(string Text, long Ts);
 
+/// <summary>
+/// Clipboard access through user32 only. The Core must never load WinForms, so
+/// this replaces the old NativeWindow/Clipboard implementation with a message-only
+/// window and the CF_UNICODETEXT APIs.
+/// </summary>
 internal sealed class ClipboardService : IDisposable
 {
     public event Action<string, long>? ClipboardChanged;
 
+    private const int WM_CLIPBOARDUPDATE = 0x031D;
+    private const int WM_QUIT = 0x0012;
+    private const int WM_CLOSE = 0x0010;
+    private const uint CF_UNICODETEXT = 13;
+    private const uint GMEM_MOVEABLE = 0x0002;
+    private static readonly uint ExcludeFromMonitorFormat = RegisterClipboardFormatW("ExcludeClipboardContentFromMonitorProcessing");
+    private static readonly uint CanIncludeInHistoryFormat = RegisterClipboardFormatW("CanIncludeInClipboardHistory");
+
     private readonly List<ClipboardItem> _history = [];
     private readonly object _lock = new();
     private string _lastText = "";
-    private ClipboardListenerWindow? _listenerWindow;
-    private Thread? _messageLoopThread;
+    private Thread? _listenerThread;
+    private uint _listenerThreadId;
+    private IntPtr _listenerWindow;
+    private WndProcDelegate? _wndProc;
     private readonly ManualResetEvent _ready = new(false);
 
     public ClipboardService()
     {
-        StartMessageLoop();
+        StartListener();
     }
 
-    private void StartMessageLoop()
+    private void StartListener()
     {
-        _messageLoopThread = new Thread(() =>
+        _listenerThread = new Thread(() =>
         {
             try
             {
-                _listenerWindow = new ClipboardListenerWindow(OnClipboardUpdate);
+                _listenerThreadId = GetCurrentThreadId();
+                _wndProc = WindowProc;
+                var instance = GetModuleHandleW(null);
+                var windowClass = new WNDCLASSEX
+                {
+                    cbSize = (uint)Marshal.SizeOf<WNDCLASSEX>(),
+                    lpfnWndProc = Marshal.GetFunctionPointerForDelegate(_wndProc),
+                    hInstance = instance,
+                    lpszClassName = "VexaDeckClipboardWindow"
+                };
+                RegisterClassExW(ref windowClass);
+                // HWND_MESSAGE = (IntPtr)(-3): message-only window, never visible.
+                _listenerWindow = CreateWindowExW(0, windowClass.lpszClassName, "VexaDeck clipboard",
+                    0, 0, 0, 0, 0, (IntPtr)(-3), IntPtr.Zero, instance, IntPtr.Zero);
+                if (_listenerWindow != IntPtr.Zero)
+                {
+                    AddClipboardFormatListener(_listenerWindow);
+                }
                 _ready.Set();
-                System.Windows.Forms.Application.Run();
+
+                while (GetMessageW(out var message, IntPtr.Zero, 0, 0))
+                {
+                    TranslateMessage(ref message);
+                    DispatchMessageW(ref message);
+                }
             }
-            catch { _ready.Set(); }
+            catch
+            {
+                _ready.Set();
+            }
         })
         {
-            IsBackground = true
+            IsBackground = true,
+            Name = "VexaDeck clipboard"
         };
-        _messageLoopThread.SetApartmentState(ApartmentState.STA);
-        _messageLoopThread.Start();
+        _listenerThread.SetApartmentState(ApartmentState.STA);
+        _listenerThread.Start();
         _ready.WaitOne(2000);
+    }
+
+    private IntPtr WindowProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam)
+    {
+        if (msg == WM_CLIPBOARDUPDATE)
+        {
+            OnClipboardUpdate();
+            return IntPtr.Zero;
+        }
+        return DefWindowProcW(hWnd, msg, wParam, lParam);
     }
 
     private void OnClipboardUpdate()
     {
         try
         {
-            string? text = null;
-            RunSta(() =>
-            {
-                if (System.Windows.Forms.Clipboard.ContainsText())
-                {
-                    text = System.Windows.Forms.Clipboard.GetText();
-                }
-            });
-
-            if (string.IsNullOrEmpty(text)) return;
+            if (!TryReadClipboard(out var text) || string.IsNullOrEmpty(text)) return;
 
             // Blueprint: max 10 KB per entry
             const int maxBytes = 10 * 1024;
-            if (text.Length > maxBytes)
-            {
-                text = text[..maxBytes];
-            }
+            if (text.Length > maxBytes) text = text[..maxBytes];
 
             lock (_lock)
             {
@@ -70,10 +109,7 @@ internal sealed class ClipboardService : IDisposable
 
                 var ts = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
                 _history.Insert(0, new ClipboardItem(text, ts));
-                if (_history.Count > 10)
-                {
-                    _history.RemoveAt(_history.Count - 1);
-                }
+                if (_history.Count > 10) _history.RemoveAt(_history.Count - 1);
 
                 ClipboardChanged?.Invoke(text, ts);
             }
@@ -93,26 +129,15 @@ internal sealed class ClipboardService : IDisposable
 
         if (suppressHistory)
         {
-            lock (_lock)
-            {
-                _lastText = text;
-            }
+            lock (_lock) { _lastText = text; }
         }
 
         var written = RunSta(() =>
         {
             for (var attempt = 0; attempt < 5; attempt++)
             {
-                try
-                {
-                    System.Windows.Forms.Clipboard.Clear();
-                    System.Windows.Forms.Clipboard.SetText(text);
-                    return true;
-                }
-                catch (Exception)
-                {
-                    Thread.Sleep(20);
-                }
+                if (WriteClipboard(text)) return true;
+                Thread.Sleep(20);
             }
             return false;
         });
@@ -143,15 +168,8 @@ internal sealed class ClipboardService : IDisposable
         {
             for (var attempt = 0; attempt < 5; attempt++)
             {
-                try
-                {
-                    if (!System.Windows.Forms.Clipboard.ContainsText()) return null;
-                    return System.Windows.Forms.Clipboard.GetText();
-                }
-                catch (Exception)
-                {
-                    Thread.Sleep(20);
-                }
+                if (TryReadClipboard(out var current)) return current;
+                Thread.Sleep(20);
             }
             return null;
         });
@@ -168,7 +186,88 @@ internal sealed class ClipboardService : IDisposable
         }
     }
 
-    private static void RunSta(Action action) => RunSta(() => { action(); return true; });
+    private static bool TryReadClipboard(out string? text)
+    {
+        text = null;
+        if (!IsClipboardFormatAvailable(CF_UNICODETEXT)) return false;
+        if (!OpenClipboard(IntPtr.Zero)) return false;
+        try
+        {
+            // Password managers mark entries with these formats; never forward them.
+            if (ExcludeFromMonitorFormat != 0 && IsClipboardFormatAvailable(ExcludeFromMonitorFormat)) return false;
+            if (CanIncludeInHistoryFormat != 0 && IsClipboardFormatAvailable(CanIncludeInHistoryFormat))
+            {
+                var flagHandle = GetClipboardData(CanIncludeInHistoryFormat);
+                if (flagHandle != IntPtr.Zero)
+                {
+                    var flagPointer = GlobalLock(flagHandle);
+                    if (flagPointer != IntPtr.Zero)
+                    {
+                        try
+                        {
+                            if (Marshal.ReadInt32(flagPointer) == 0) return false;
+                        }
+                        finally { GlobalUnlock(flagHandle); }
+                    }
+                }
+            }
+
+            var handle = GetClipboardData(CF_UNICODETEXT);
+            if (handle == IntPtr.Zero) return false;
+            var pointer = GlobalLock(handle);
+            if (pointer == IntPtr.Zero) return false;
+            try
+            {
+                text = Marshal.PtrToStringUni(pointer);
+                return text is not null;
+            }
+            finally
+            {
+                GlobalUnlock(handle);
+            }
+        }
+        finally
+        {
+            CloseClipboard();
+        }
+    }
+
+    private static bool WriteClipboard(string text)
+    {
+        if (!OpenClipboard(IntPtr.Zero)) return false;
+        try
+        {
+            if (!EmptyClipboard()) return false;
+            var bytes = Encoding.Unicode.GetBytes(text + "\0");
+            var handle = GlobalAlloc(GMEM_MOVEABLE, (UIntPtr)bytes.Length);
+            if (handle == IntPtr.Zero) return false;
+            var pointer = GlobalLock(handle);
+            if (pointer == IntPtr.Zero)
+            {
+                GlobalFree(handle);
+                return false;
+            }
+            try
+            {
+                Marshal.Copy(bytes, 0, pointer, bytes.Length);
+            }
+            finally
+            {
+                GlobalUnlock(handle);
+            }
+            if (SetClipboardData(CF_UNICODETEXT, handle) == IntPtr.Zero)
+            {
+                GlobalFree(handle);
+                return false;
+            }
+            // Ownership moved to the clipboard; do not free the handle.
+            return true;
+        }
+        finally
+        {
+            CloseClipboard();
+        }
+    }
 
     private static T RunSta<T>(Func<T> action, T fallback = default!)
     {
@@ -188,54 +287,119 @@ internal sealed class ClipboardService : IDisposable
     {
         try
         {
-            if (_listenerWindow is not null)
+            if (_listenerWindow != IntPtr.Zero)
             {
-                _listenerWindow.Dispose();
-                _listenerWindow = null;
+                RemoveClipboardFormatListener(_listenerWindow);
+                DestroyWindow(_listenerWindow);
+                _listenerWindow = IntPtr.Zero;
             }
-            if (_messageLoopThread is not null && _messageLoopThread.IsAlive)
+            if (_listenerThreadId != 0)
             {
-                System.Windows.Forms.Application.ExitThread();
+                PostThreadMessageW(_listenerThreadId, WM_QUIT, IntPtr.Zero, IntPtr.Zero);
             }
         }
         catch { }
         _ready.Dispose();
     }
 
-    private sealed class ClipboardListenerWindow : NativeWindow, IDisposable
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MSG
     {
-        private const int WM_CLIPBOARDUPDATE = 0x031D;
-        private readonly Action _onUpdate;
-
-        [DllImport("user32.dll", SetLastError = true)]
-        private static extern bool AddClipboardFormatListener(IntPtr hwnd);
-
-        [DllImport("user32.dll", SetLastError = true)]
-        private static extern bool RemoveClipboardFormatListener(IntPtr hwnd);
-
-        public ClipboardListenerWindow(Action onUpdate)
-        {
-            _onUpdate = onUpdate;
-            CreateHandle(new CreateParams());
-            AddClipboardFormatListener(Handle);
-        }
-
-        protected override void WndProc(ref Message m)
-        {
-            if (m.Msg == WM_CLIPBOARDUPDATE)
-            {
-                _onUpdate();
-            }
-            base.WndProc(ref m);
-        }
-
-        public void Dispose()
-        {
-            if (Handle != IntPtr.Zero)
-            {
-                RemoveClipboardFormatListener(Handle);
-                DestroyHandle();
-            }
-        }
+        public IntPtr hwnd;
+        public uint message;
+        public IntPtr wParam;
+        public IntPtr lParam;
+        public uint time;
+        public int x;
+        public int y;
     }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct WNDCLASSEX
+    {
+        public uint cbSize;
+        public uint style;
+        public IntPtr lpfnWndProc;
+        public int cbClsExtra;
+        public int cbWndExtra;
+        public IntPtr hInstance;
+        public IntPtr hIcon;
+        public IntPtr hCursor;
+        public IntPtr hbrBackground;
+        public string? lpszMenuName;
+        public string lpszClassName;
+        public IntPtr hIconSm;
+    }
+
+    private delegate IntPtr WndProcDelegate(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern uint RegisterClipboardFormatW(string format);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool AddClipboardFormatListener(IntPtr hwnd);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool RemoveClipboardFormatListener(IntPtr hwnd);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool OpenClipboard(IntPtr newOwner);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool CloseClipboard();
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool EmptyClipboard();
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern IntPtr GetClipboardData(uint format);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern IntPtr SetClipboardData(uint format, IntPtr data);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool IsClipboardFormatAvailable(uint format);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr GlobalAlloc(uint flags, UIntPtr bytes);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr GlobalLock(IntPtr handle);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GlobalUnlock(IntPtr handle);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr GlobalFree(IntPtr handle);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern ushort RegisterClassExW(ref WNDCLASSEX windowClass);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr CreateWindowExW(uint exStyle, string className, string windowName,
+        uint style, int x, int y, int width, int height, IntPtr parent, IntPtr menu, IntPtr instance, IntPtr param);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool DestroyWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr DefWindowProcW(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetMessageW(out MSG message, IntPtr hWnd, uint min, uint max);
+
+    [DllImport("user32.dll")]
+    private static extern bool TranslateMessage(ref MSG message);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr DispatchMessageW(ref MSG message);
+
+    [DllImport("user32.dll")]
+    private static extern bool PostThreadMessageW(uint threadId, uint msg, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("kernel32.dll")]
+    private static extern uint GetCurrentThreadId();
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr GetModuleHandleW(string? name);
 }

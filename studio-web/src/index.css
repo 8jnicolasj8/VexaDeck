@@ -1,0 +1,142 @@
+@import './styles/tokens.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@font-face {
+  font-family: 'Geist';
+  src: url('/studio/fonts/Geist.ttf') format('truetype');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('/studio/fonts/GeistMono.ttf') format('truetype');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  --accent: var(--vd-accent);
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--vd-bg);
+  color: var(--vd-text);
+  font-family: 'Geist', 'Segoe UI', system-ui, sans-serif;
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--vd-surface-3);
+  border-radius: 999px;
+  border: 2px solid var(--vd-bg);
+}
+
+button {
+  font-family: inherit;
+}
+
+input,
+select,
+textarea {
+  font-family: inherit;
+  color: var(--vd-text);
+  background: var(--vd-surface-2);
+  border: 1px solid var(--vd-hairline);
+  border-radius: 10px;
+  padding: 6px 8px;
+  font-size: 12px;
+  outline: none;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: var(--accent);
+}
+
+.dot-grid {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.keycap {
+  background: var(--vd-surface-2);
+  border: 1px solid var(--vd-hairline);
+  border-radius: 20px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.keycap-accent {
+  border-color: var(--accent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.card {
+  background: var(--vd-surface-1);
+  border: 1px solid var(--vd-hairline);
+  border-radius: 24px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.panel {
+  background: var(--vd-surface-1);
+  border: 1px solid var(--vd-hairline);
+  border-radius: 28px;
+}
+
+.label {
+  font-size: 10px;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--vd-muted);
+  font-weight: 500;
+}
+
+.mono {
+  font-family: 'Geist Mono', Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.no-drag {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+@keyframes vd-pulse {
+  0%,
+  100% {
+    opacity: 0.4;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.live-dot {
+  animation: vd-pulse 1.8s ease-in-out infinite;
+}

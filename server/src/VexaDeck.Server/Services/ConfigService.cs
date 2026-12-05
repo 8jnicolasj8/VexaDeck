@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Security.Cryptography;
 
@@ -30,11 +31,11 @@ internal sealed class ConfigService
         // Mandatory migration: Write() copies the previous file to config.bak.json first.
         try
         {
-            var current = JsonSerializer.Deserialize<AppConfig>(File.ReadAllText(_path), JsonOptions);
+            var current = JsonSerializer.Deserialize<AppConfig>(NormalizeLegacyJson(File.ReadAllText(_path)), JsonOptions);
             if (current is not null)
             {
                 var migrated = Migrate(current);
-                var normalized = WithBuiltIns(migrated);
+                var normalized = ModeTemplates.Ensure(WithBuiltIns(migrated));
                 if (!ReferenceEquals(normalized, current))
                 {
                     Write(normalized);
@@ -46,18 +47,18 @@ internal sealed class ConfigService
 
     public AppConfig Migrate(AppConfig config) => ConfigMigrator.Migrate(config, _schemas);
 
-    /// <summary>Profiles that ship with the app but can be removed by the user.</summary>
-    public static readonly string[] OptionalProfileIds = ["spotify", "gamer"];
+    /// <summary>Boards that ship with the app but can be removed by the user.</summary>
+    public static readonly string[] OptionalBoardIds = ["spotify", "gamer", "creacion"];
 
     /// <summary>
     /// Seeds the built-in profiles on first run and keeps them in sync with
-    /// <see cref="AppConfig.DisabledProfiles"/>. Once a profile exists the user
+    /// <see cref="AppConfig.DisabledBoards"/>. Once a profile exists the user
     /// owns it: its pages, buttons and positions are never overwritten here.
     /// </summary>
     public static AppConfig WithBuiltIns(AppConfig config)
     {
-        var disabled = config.DisabledProfiles ?? [];
-        var profiles = config.Profiles.ToList();
+        var disabled = config.DisabledBoards ?? [];
+        var profiles = config.Boards.ToList();
         var changed = false;
 
         var spotifyIndex = profiles.FindIndex(profile => profile.Id == "spotify");
@@ -71,7 +72,7 @@ internal sealed class ConfigService
         }
         else if (spotifyIndex < 0)
         {
-            profiles.Insert(InsertAfter(profiles, config.DefaultProfileId), SpotifyProfile());
+            profiles.Insert(InsertAfter(profiles, config.DefaultBoardId), SpotifyProfile());
             changed = true;
         }
 
@@ -86,21 +87,36 @@ internal sealed class ConfigService
         }
         else if (gamerIndex < 0)
         {
-            profiles.Insert(InsertAfter(profiles, profiles.Any(profile => profile.Id == "spotify") ? "spotify" : config.DefaultProfileId), GamerProfile());
+            profiles.Insert(InsertAfter(profiles, profiles.Any(profile => profile.Id == "spotify") ? "spotify" : config.DefaultBoardId), GamerProfile());
             changed = true;
         }
 
-        return changed ? config with { Profiles = profiles } : config;
+        var creationIndex = profiles.FindIndex(profile => profile.Id == "creacion");
+        if (disabled.Contains("creacion"))
+        {
+            if (creationIndex >= 0)
+            {
+                profiles.RemoveAt(creationIndex);
+                changed = true;
+            }
+        }
+        else if (creationIndex < 0)
+        {
+            profiles.Insert(InsertAfter(profiles, profiles.Any(profile => profile.Id == "gamer") ? "gamer" : config.DefaultBoardId), CreationProfile());
+            changed = true;
+        }
+
+        return changed ? config with { Boards = profiles } : config;
     }
 
-    private static int InsertAfter(List<ProfileConfig> profiles, string id)
+    private static int InsertAfter(List<BoardConfig> profiles, string id)
     {
         var index = profiles.FindIndex(profile => profile.Id == id);
         return index < 0 ? profiles.Count : index + 1;
     }
 
     /// <summary>Editable default deck for games: the user can change every button or delete it.</summary>
-    public static ProfileConfig GamerProfile() => new(
+    public static BoardConfig GamerProfile() => new(
         Id: "gamer",
         Name: "Gamer",
         Accent: "#FF4655",
@@ -127,7 +143,7 @@ internal sealed class ConfigService
         Match: new MatchConfig([])
     );
 
-    public static ProfileConfig SpotifyProfile() => new(
+    public static BoardConfig SpotifyProfile() => new(
         Id: "spotify",
         Name: "Spotify",
         Accent: "#1DB954",
@@ -145,6 +161,34 @@ internal sealed class ConfigService
         Match: new MatchConfig(["spotify.exe"])
     );
 
+    /// <summary>Editable seed deck for editing apps (Premiere, DaVinci, OBS).</summary>
+    public static BoardConfig CreationProfile() => new(
+        Id: "creacion",
+        Name: "Edición",
+        Accent: "#3DDBC4",
+        Grid: new GridConfig(4, 3),
+        GridPortrait: new GridConfig(3, 4),
+        Pages: [
+            new PageConfig("p_cr", "Edición", [
+                new("cr_undo", "action", "Deshacer", new("lucide", "undo-2"), new(0, 0), new("hotkey", new() { ["keys"] = new[] { "ctrl", "z" } })),
+                new("cr_redo", "action", "Rehacer", new("lucide", "redo-2"), new(0, 1), new("hotkey", new() { ["keys"] = new[] { "ctrl", "shift", "z" } })),
+                new("cr_cut", "action", "Cortar", new("lucide", "scissors"), new(0, 2), new("hotkey", new() { ["keys"] = new[] { "ctrl", "k" } })),
+                new("cr_save", "action", "Guardar", new("lucide", "save"), new(0, 3), new("hotkey", new() { ["keys"] = new[] { "ctrl", "s" } })),
+
+                new("cr_play", "action", "Reproducir", new("lucide", "play"), new(1, 0), new("hotkey", new() { ["keys"] = new[] { "space" } })),
+                new("cr_mark", "action", "Marcador", new("lucide", "bookmark"), new(1, 1), new("hotkey", new() { ["keys"] = new[] { "m" } })),
+                new("cr_zoom", "action", "Ajustar", new("lucide", "maximize"), new(1, 2), new("hotkey", new() { ["keys"] = new[] { "shift", "z" } })),
+                new("cr_export", "action", "Exportar", new("lucide", "upload"), new(1, 3), new("hotkey", new() { ["keys"] = new[] { "ctrl", "m" } })),
+
+                new("cr_obs", "action", "OBS", new("lucide", "video"), new(2, 0), new("launch", new() { ["path"] = "obs64.exe" })),
+                new("cr_premiere", "action", "Premiere", new("lucide", "film"), new(2, 1), new("launch", new() { ["path"] = "Adobe Premiere Pro.exe" })),
+                new("cr_davinci", "action", "DaVinci", new("lucide", "clapperboard"), new(2, 2), new("launch", new() { ["path"] = "Resolve.exe" })),
+                new("cr_screenshot", "action", "Captura", new("lucide", "camera"), new(2, 3), new("hotkey", new() { ["keys"] = new[] { "win", "shift", "s" } }))
+            ])
+        ],
+        Match: new MatchConfig(["premiere pro.exe", "resolve.exe", "obs64.exe"])
+    );
+
     public AppConfig Read()
     {
         var backup = Path.Combine(Path.GetDirectoryName(_path)!, "config.bak.json");
@@ -154,7 +198,7 @@ internal sealed class ConfigService
             // constructor calls Read() first, so a missing file must not throw.
             if (File.Exists(_path))
             {
-                var config = JsonSerializer.Deserialize<AppConfig>(File.ReadAllText(_path), JsonOptions);
+                var config = JsonSerializer.Deserialize<AppConfig>(NormalizeLegacyJson(File.ReadAllText(_path)), JsonOptions);
                 if (config is not null) return config;
             }
         }
@@ -167,7 +211,7 @@ internal sealed class ConfigService
         {
             try
             {
-                return JsonSerializer.Deserialize<AppConfig>(File.ReadAllText(backup), JsonOptions) ?? CreateDefault();
+                return JsonSerializer.Deserialize<AppConfig>(NormalizeLegacyJson(File.ReadAllText(backup)), JsonOptions) ?? CreateDefault();
             }
             catch { }
         }
@@ -284,17 +328,17 @@ internal sealed class ConfigService
             var revision = Math.Max(current.Revision, config.Revision) + 1;
 
             // A built-in profile that was present and is gone now was removed on purpose.
-            var disabled = (config.DisabledProfiles ?? []).ToList();
-            var before = current.Profiles.Select(profile => profile.Id).ToHashSet();
-            var after = config.Profiles.Select(profile => profile.Id).ToHashSet();
-            foreach (var id in OptionalProfileIds)
+            var disabled = (config.DisabledBoards ?? []).ToList();
+            var before = current.Boards.Select(profile => profile.Id).ToHashSet();
+            var after = config.Boards.Select(profile => profile.Id).ToHashSet();
+            foreach (var id in OptionalBoardIds)
             {
                 if (before.Contains(id) && !after.Contains(id)) disabled.Add(id);
                 else if (after.Contains(id)) disabled.Remove(id);
             }
 
-            var normalized = config with { DisabledProfiles = disabled.Distinct(StringComparer.Ordinal).ToList() };
-            Write(WithBuiltIns(normalized) with { Revision = revision });
+            var normalized = config with { DisabledBoards = disabled.Distinct(StringComparer.Ordinal).ToList() };
+            Write(ModeTemplates.Ensure(WithBuiltIns(normalized)) with { Revision = revision });
         }
         finally { _gate.Release(); }
     }
@@ -311,9 +355,42 @@ internal sealed class ConfigService
         finally { if (File.Exists(temp)) File.Delete(temp); }
     }
 
+    /// <summary>
+    /// v3 renamed <c>profiles</c> to <c>boards</c> and <c>defaultProfileId</c> to
+    /// <c>defaultBoardId</c>. The old keys are moved before deserialization so the
+    /// user's deck survives the upgrade; the first <see cref="Write"/> leaves a
+    /// <c>config.bak.json</c> with the previous file untouched.
+    /// </summary>
+    internal static string NormalizeLegacyJson(string json)
+    {
+        try
+        {
+            if (JsonNode.Parse(json) is not JsonObject root) return json;
+            var changed = false;
+
+            static void Move(JsonObject node, string from, string to, ref bool changed)
+            {
+                if (node[from] is not { } value || node[to] is not null) return;
+                node.Remove(from);
+                node[to] = value.DeepClone();
+                changed = true;
+            }
+
+            Move(root, "profiles", "boards", ref changed);
+            Move(root, "defaultProfileId", "defaultBoardId", ref changed);
+            Move(root, "disabledProfiles", "disabledBoards", ref changed);
+
+            return changed ? root.ToJsonString(JsonOptions) : json;
+        }
+        catch (JsonException)
+        {
+            return json;
+        }
+    }
+
     public AppConfig CreateDefault()
     {
-        return new AppConfig
+        var config = new AppConfig
         {
             Version = ActionSchemaService.CurrentConfigVersion,
             Server = new ServerConfig(47801, 47800, 1000),
@@ -321,16 +398,18 @@ internal sealed class ConfigService
             {
                 ServerId = Guid.NewGuid().ToString("D"),
                 PcName = Environment.MachineName,
-                PcColor = "#00FF9C",
+                PcColor = "#FF7A3D",
                 PcIcon = "monitor"
             },
             Devices = [],
-            DefaultProfileId = "global",
-            Profiles = [
-                new ProfileConfig(
+            DefaultBoardId = "global",
+            DefaultModeId = ModeTemplates.NormalId,
+            Media = new MediaConfig("auto"),
+            Boards = [
+                new BoardConfig(
                     Id: "global",
                     Name: "Global",
-                    Accent: "#00FF9C",
+                    Accent: "#FF7A3D",
                     Grid: new GridConfig(4, 3),
                     Pages: [
                         new PageConfig("p1", "Principal", [
@@ -353,7 +432,7 @@ internal sealed class ConfigService
                 ),
                 SpotifyProfile(),
                 GamerProfile(),
-                new ProfileConfig(
+                new BoardConfig(
                     Id: "vscode",
                     Name: "VS Code",
                     Accent: "#007ACC",
@@ -378,7 +457,7 @@ internal sealed class ConfigService
                     ],
                     Match: new MatchConfig(["code.exe"])
                 ),
-                new ProfileConfig(
+                new BoardConfig(
                     Id: "chrome",
                     Name: "Google Chrome",
                     Accent: "#4285F4",
@@ -417,11 +496,12 @@ internal sealed class ConfigService
                 )
             ),
             Alerts = [
-                new("a1", "cpu.temp", ">", 85, true, 30),
-                new("a2", "gpu.temp", ">", 85, true, 30)
+                new("a1", "cpu.temp", ">", 85, true, 30, 5, "critical", true),
+                new("a2", "gpu.temp", ">", 85, true, 30, 5, "critical", true)
             ],
             Scripts = []
         };
+        return ModeTemplates.Ensure(config);
     }
 }
 
@@ -478,7 +558,7 @@ internal sealed record PageConfig(string Id, string Name, List<ButtonConfig> But
 
 internal sealed record MatchConfig(List<string> Processes);
 
-internal sealed record ProfileConfig(
+internal sealed record BoardConfig(
     string Id,
     string Name,
     string Accent,
@@ -487,6 +567,41 @@ internal sealed record ProfileConfig(
     MatchConfig? Match = null,
     GridConfig? GridPortrait = null
 );
+
+/// <summary>A widget placed on the 12×6 home canvas of a mode.</summary>
+internal sealed record WidgetPos(int Col, int Row, int W, int H);
+
+internal sealed record WidgetInstanceConfig(
+    string Id,
+    string Type,
+    WidgetPos Pos,
+    Dictionary<string, object?>? Config = null
+);
+
+internal sealed record HomeConfig(int Cols = 12, int Rows = 6, List<WidgetInstanceConfig>? Widgets = null);
+
+internal sealed record AppBoardRule(List<string> Processes, string BoardId);
+
+/// <summary>Deck binding of a mode: default board plus per-app boards.</summary>
+internal sealed record DeckConfig(string? DefaultBoardId = null, List<AppBoardRule>? AppBoards = null);
+
+internal sealed record ScreenConfig(bool Oled = false, int DimAfterMin = 5);
+
+internal sealed record ModeConfig(
+    string Id,
+    string Name,
+    string Icon,
+    string Accent,
+    HomeConfig Home,
+    DeckConfig Deck,
+    List<string> TelemetryBar,
+    ScreenConfig Screen
+);
+
+internal sealed record MediaConfig(string Source = "auto");
+
+/// <summary>PC→phone clipboard is opt-in; phone→PC always works.</summary>
+internal sealed record ClipboardConfig(bool Enabled = false);
 
 internal sealed record TelemetrySlot(string Id, string Widget, string Primary, string? Secondary = null);
 
@@ -535,7 +650,16 @@ internal sealed class TelemetryConfigConverter : JsonConverter<TelemetryConfig>
     }
 }
 
-internal sealed record AlertConfig(string Id, string Metric, string Op, double Value, bool Vibrate = true, int CooldownSec = 30);
+internal sealed record AlertConfig(
+    string Id,
+    string Metric,
+    string Op,
+    double Value,
+    bool Vibrate = true,
+    int CooldownSec = 30,
+    int ForSeconds = 5,
+    string Severity = "critical",
+    bool Banner = true);
 
 internal sealed record ScriptConfig(string Id, string Name, string File);
 
@@ -570,7 +694,8 @@ internal sealed record DeviceConfig(
     string? DeviceKeyProtected = null,
     int Protocol = 1,
     string? Transport = null,
-    string? Platform = null);
+    string? Platform = null,
+    string? ActiveModeId = null);
 
 internal sealed record AppConfig
 {
@@ -579,8 +704,12 @@ internal sealed record AppConfig
     public HostConfig Host { get; init; } = new();
     public int Revision { get; init; } = 1;
     public List<DeviceConfig> Devices { get; init; } = [];
-    public string DefaultProfileId { get; init; } = "global";
-    public List<ProfileConfig> Profiles { get; init; } = [];
+    public string DefaultBoardId { get; init; } = "global";
+    public List<BoardConfig> Boards { get; init; } = [];
+    public string DefaultModeId { get; init; } = ModeTemplates.NormalId;
+    public List<ModeConfig> Modes { get; init; } = [];
+    public MediaConfig Media { get; init; } = new();
+    public ClipboardConfig Clipboard { get; init; } = new();
     public TelemetryConfig Telemetry { get; init; } = new(new(
         [new("L1", "dual", "cpu.load", "cpu.temp"), new("L2", "single", "ram.used")],
         [new("R1", "single", "ping.app"), new("R2", "dual", "net.down", "net.up")]
@@ -588,5 +717,5 @@ internal sealed record AppConfig
     public List<AlertConfig> Alerts { get; init; } = [];
     public List<ScriptConfig> Scripts { get; init; } = [];
     /// <summary>Ids of the optional built-in profiles the user chose to remove.</summary>
-    public List<string> DisabledProfiles { get; init; } = [];
+    public List<string> DisabledBoards { get; init; } = [];
 }

@@ -1,11 +1,18 @@
+using System.Diagnostics;
 using VexaDeck.Server.Hosting;
 using VexaDeck.Server.Services;
+using VexaDeck.Server.Studio;
 using VexaDeck.Server.Tray;
-using System.Threading;
-using System.Windows.Forms;
 
 namespace VexaDeck.Server;
 
+/// <summary>
+/// One executable, two modes:
+///   VexaDeck.exe             Core + tray (opens Studio on first run)
+///   VexaDeck.exe --background Core only
+///   VexaDeck.exe --studio     Studio window (WinForms + WebView2), exits on close
+/// The Core branch must not touch WinForms or WebView2 types.
+/// </summary>
 internal static class Program
 {
     [STAThread]
@@ -20,10 +27,24 @@ internal static class Program
             return;
         }
 
-        ApplicationConfiguration.Initialize();
+        var verifyV3Index = Array.IndexOf(args, "--verify-v3");
+        if (verifyV3Index >= 0)
+        {
+            var path = args.Length > verifyV3Index + 1 ? args[verifyV3Index + 1] : "protocol/v3.vectors.json";
+            Environment.ExitCode = ProtocolV3SelfTest.Run(path);
+            return;
+        }
+
         var dataDir = DataDirectory.Resolve(args);
         Directory.CreateDirectory(dataDir);
 
+        if (args.Contains("--studio", StringComparer.OrdinalIgnoreCase))
+        {
+            StudioLauncher.Run(dataDir, args);
+            return;
+        }
+
+        // A second Core instance just asks the running one to show Studio.
         try
         {
             using var response = LocalServer.TryShowExistingWindowAsync().GetAwaiter().GetResult();
@@ -35,11 +56,27 @@ internal static class Program
         server.StartAsync().GetAwaiter().GetResult();
 
         var isBackground = args.Contains("--background", StringComparer.OrdinalIgnoreCase);
-        Application.Run(new TrayApplicationContext(server, dataDir, isBackground));
+        if (!isBackground) StudioLauncher.Open();
+
+        using var tray = new NativeTray(
+            openStudio: StudioLauncher.Open,
+            openPairing: StudioLauncher.Open,
+            openDataFolder: () => OpenDataFolder(dataDir),
+            exit: () => { });
+        tray.Run();
 
         try
         {
             server.StopAsync().GetAwaiter().GetResult();
+        }
+        catch { }
+    }
+
+    private static void OpenDataFolder(string dataDir)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{dataDir}\"") { UseShellExecute = true });
         }
         catch { }
     }

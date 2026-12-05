@@ -1,0 +1,96 @@
+{
+  "protocol": 3,
+  "description": "Valid and invalid v3 messages. Used by VexaDeck.exe --verify-v3 and by the Android/Studio tests.",
+  "config": {
+    "version": 3,
+    "server": { "httpPort": 47801, "httpsPort": 47800, "telemetryIntervalMs": 1000 },
+    "host": { "serverId": "7a1c0f9e-4a2b-4c3d-8e5f-0123456789ab", "pcName": "Nico-PC", "pcColor": "#FF7A3D", "pcIcon": "monitor" },
+    "revision": 42,
+    "defaultBoardId": "global",
+    "boards": [
+      {
+        "id": "global",
+        "name": "Global",
+        "accent": "#FF7A3D",
+        "grid": { "cols": 4, "rows": 3 },
+        "gridPortrait": { "cols": 3, "rows": 4 },
+        "match": { "processes": [] },
+        "pages": [
+          {
+            "id": "p1",
+            "name": "Principal",
+            "buttons": [
+              { "id": "b1", "type": "action", "label": "Play / pausa", "pos": { "row": 0, "col": 0, "rowSpan": 1, "colSpan": 1 }, "action": { "kind": "media", "params": { "cmd": "playpause" } } }
+            ]
+          }
+        ]
+      }
+    ],
+    "defaultModeId": "mode_normal",
+    "modes": [
+      {
+        "id": "mode_normal",
+        "name": "Normal",
+        "icon": "monitor",
+        "accent": "#FF7A3D",
+        "home": { "cols": 12, "rows": 6, "widgets": [] },
+        "deck": { "defaultBoardId": "global", "appBoards": [] },
+        "telemetryBar": ["cpu.load", "cpu.temp"],
+        "screen": { "oled": false, "dimAfterMin": 5 }
+      }
+    ],
+    "media": { "source": "auto" },
+    "clipboard": { "enabled": false },
+    "alerts": [],
+    "scripts": [],
+    "disabledBoards": []
+  },
+  "cases": [
+    {
+      "name": "welcome with full config",
+      "valid": true,
+      "message": {
+        "v": 3,
+        "t": "welcome",
+        "id": null,
+        "d": {
+          "config": { "$ref": "config" },
+          "activeModeId": "mode_normal",
+          "pinned": false,
+          "states": { "mic.muted": false },
+          "media": { "source": "spotify", "app": "Spotify", "title": "Midnight City", "artist": "M83", "album": "Hurry Up, We're Dreaming", "status": "playing", "positionMs": 42000, "durationMs": 243000, "capturedAt": 1760000000000, "canSeek": true, "canNext": true, "canPrev": true, "shuffle": false, "repeat": "none", "artHash": "abc123" },
+          "serverVersion": "1.0.0",
+          "serverId": "7a1c0f9e-4a2b-4c3d-8e5f-0123456789ab",
+          "pcName": "Nico-PC",
+          "pcColor": "#FF7A3D",
+          "pcIcon": "monitor",
+          "configRevision": 42,
+          "protocol": [1, 2, 3],
+          "caps": ["signed-v2", "modes", "widgets", "media"]
+        }
+      }
+    },
+    { "name": "welcome missing config", "valid": false, "message": { "v": 3, "t": "welcome", "d": { "activeModeId": "mode_normal" } } },
+    {
+      "name": "media.state playing",
+      "valid": true,
+      "message": { "v": 3, "t": "media.state", "d": { "source": "spotify", "app": "Spotify", "title": "Midnight City", "artist": "M83", "album": "Hurry Up", "status": "playing", "positionMs": 42000, "durationMs": 243000, "capturedAt": 1760000000000, "canSeek": true, "canNext": true, "canPrev": true, "shuffle": false, "repeat": "none", "artHash": "abc123" } }
+    },
+    { "name": "media.state missing title", "valid": false, "message": { "v": 3, "t": "media.state", "d": { "source": "spotify", "status": "playing", "positionMs": 0, "durationMs": 0, "capturedAt": 1 } } },
+    { "name": "telemetry filtered", "valid": true, "message": { "v": 3, "t": "telemetry", "d": { "ts": 1760000000000, "m": { "cpu.load": 34, "cpu.temp": 61 } } } },
+    { "name": "telemetry missing metrics", "valid": false, "message": { "v": 3, "t": "telemetry", "d": { "ts": 1760000000000 } } },
+    { "name": "critical alert", "valid": true, "message": { "v": 3, "t": "alert", "d": { "alertId": "a1", "severity": "critical", "metric": "cpu.temp", "text": "CPU 92 °C", "value": 92, "banner": true } } },
+    { "name": "alert invalid severity", "valid": false, "message": { "v": 3, "t": "alert", "d": { "alertId": "a1", "severity": "fatal", "text": "CPU 92 °C" } } },
+    { "name": "mode.set", "valid": true, "message": { "v": 3, "t": "mode.set", "d": { "modeId": "mode_gaming" } } },
+    { "name": "board.pin release", "valid": true, "message": { "v": 3, "t": "board.pin", "d": { "boardId": null } } },
+    { "name": "media.cmd seek", "valid": true, "message": { "v": 3, "t": "media.cmd", "d": { "cmd": "seek", "value": 93000 } } },
+    { "name": "media.cmd unknown", "valid": false, "message": { "v": 3, "t": "media.cmd", "d": { "cmd": "stop" } } },
+    { "name": "clipboard.send", "valid": true, "message": { "v": 3, "t": "clipboard.send", "d": { "text": "hola", "paste": true } } },
+    { "name": "clipboard.send empty", "valid": false, "message": { "v": 3, "t": "clipboard.send", "d": { "paste": true } } },
+    { "name": "error unauthorized", "valid": true, "message": { "v": 3, "t": "error", "d": { "code": "unauthorized", "message": "Este dispositivo no está emparejado." } } },
+    { "name": "error unknown code", "valid": false, "message": { "v": 3, "t": "error", "d": { "code": "boom" } } },
+    { "name": "config.updated", "valid": true, "message": { "v": 3, "t": "config.updated", "d": { "config": { "$ref": "config" }, "configRevision": 43 } } },
+    { "name": "config.updated missing revision", "valid": false, "message": { "v": 3, "t": "config.updated", "d": { "config": { "$ref": "config" } } } },
+    { "name": "layout.reorder", "valid": true, "message": { "v": 3, "t": "layout.reorder", "d": { "profileId": "global", "pageId": "p1", "buttons": [] } } }
+  ]
+}

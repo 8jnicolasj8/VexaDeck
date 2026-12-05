@@ -78,7 +78,7 @@ internal static class GridService
     }
 
     /// <summary>Moves every out-of-range/overlapping button to the first free cell. Never drops a button.</summary>
-    public static (ProfileConfig Profile, List<string> Warnings) FixOutOfRange(ProfileConfig profile)
+    public static (BoardConfig Profile, List<string> Warnings) FixOutOfRange(BoardConfig profile)
     {
         var warnings = new List<string>();
         var pages = profile.Pages.Select(page =>

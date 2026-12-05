@@ -3,6 +3,27 @@
 Todos los cambios notables en este proyecto serán documentados en este archivo.
 El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y se adhiere a [Semantic Versioning](https://semver.org/lang/es/).
 
+## [2.0.0] - 2026-12-05
+
+### Agregado
+- **App Android nativa (Kotlin + Jetpack Compose)**: reemplaza el shell Expo con WebView. Solo horizontal, inmersiva, con dos páginas por deslizamiento (Principal y Botonera), emparejamiento por QR con CameraX + ZXing, protocolo v2 firmado y reconexión automática.
+- **Modos**: Normal, Gaming y Creación agrupan pantalla principal, botoneras por app, barra de telemetría y acento. El modo activo se guarda por dispositivo.
+- **Pantalla Principal con widgets**: Reproduciendo (SMTC de Windows: carátula, título, artista, álbum, progreso interpolado y controles), Reloj, Telemetría, Mixer, App activa, Teclas rápidas, Salida de audio, Portapapeles y Temporizador.
+- **VexaDeck Studio**: aplicación React + Vite servida en `127.0.0.1:47802/studio/` con diseñador de Home 12×6 (arrastrar, redimensionar, colisiones, deshacer/rehacer), editor de botoneras y páginas, asignación app → botonera, telemetría y alertas, dispositivos, sistema y vista previa del celular.
+- **Barra de telemetría minimalista** en la botonera, con microbarra de 3 dp y colores por umbral.
+- **Alertas** con severidad, banner, vibración por patrón y silencio de 30 minutos.
+
+### Cambiado
+- **.NET 10 LTS** (`net10.0-windows10.0.19041.0`) y **Core / Studio en procesos separados**: cerrar Studio libera WebView2 y deja el Core liviano en la bandeja.
+- **Config v3** con migración automática desde v2 (perfiles → botoneras, modos semilla, alertas y scripts conservados, backup `config.bak.json`).
+- **Protocolo v3** sobre el canal firmado v2: `welcome` con configuración completa, `mode.*`, `board.*`, `media.state` / `media.cmd`, `telemetry` filtrada por modo.
+- **Sistema visual «Obsidiana + Brasa»** aplicado con los mismos tokens en Android y Studio.
+- Versión **2.0.0** en servidor, instalador, portable, Studio, PWA congelada y APK (`versionCode` 20000).
+
+### Corregido
+- El instalador y el script de empaquetado apuntaban a `.NET 8` y a `VexaDeck.Server.exe`; ahora publican `VexaDeck.exe` sobre `net10.0`.
+- Studio sólo es accesible desde loopback: `/studio` también devuelve 403 en los puertos de LAN.
+
 ## [1.1.2] - 2026-12-04
 
 ### Cambiado

@@ -17,7 +17,7 @@ internal sealed class ProfileResolver
     {
         _config = config;
         _games = games ?? new GameDetector();
-        ActiveProfileId = _config.Read().DefaultProfileId;
+        ActiveProfileId = _config.Read().DefaultBoardId;
     }
 
     public string Resolve(string processName, string? fullPath = null)
@@ -34,15 +34,15 @@ internal sealed class ProfileResolver
             }
 
             var cfg = _config.Read();
-            var targetProfile = cfg.Profiles.FirstOrDefault(p =>
+            var targetProfile = cfg.Boards.FirstOrDefault(p =>
                 p.Match?.Processes is not null &&
                 p.Match.Processes.Any(m => string.Equals(Path.GetFileName(m), normalizedProcess, StringComparison.OrdinalIgnoreCase))
             );
 
             // No explicit match: the Gamer profile catches anything that looks like a game.
-            targetProfile ??= cfg.Profiles.FirstOrDefault(p => p.Id == "gamer" && _games.IsGame(normalizedProcess, fullPath));
+            targetProfile ??= cfg.Boards.FirstOrDefault(p => p.Id == "gamer" && _games.IsGame(normalizedProcess, fullPath));
 
-            var nextProfileId = targetProfile?.Id ?? cfg.DefaultProfileId;
+            var nextProfileId = targetProfile?.Id ?? cfg.DefaultBoardId;
             if (string.IsNullOrEmpty(nextProfileId))
             {
                 nextProfileId = "global";
@@ -69,7 +69,7 @@ internal sealed class ProfileResolver
             if (string.IsNullOrWhiteSpace(profileId)) return;
 
             var cfg = _config.Read();
-            if (!cfg.Profiles.Any(p => p.Id == profileId)) return;
+            if (!cfg.Boards.Any(p => p.Id == profileId)) return;
 
             PinnedProfileId = null;
             ActiveProfileId = profileId;
@@ -83,14 +83,14 @@ internal sealed class ProfileResolver
         lock (_lock)
         {
             var cfg = _config.Read();
-            var count = cfg.Profiles.Count;
+            var count = cfg.Boards.Count;
             if (count == 0 || delta == 0) return;
 
-            var index = cfg.Profiles.FindIndex(p => p.Id == ActiveProfileId);
+            var index = cfg.Boards.FindIndex(p => p.Id == ActiveProfileId);
             if (index < 0) index = 0;
 
             var nextIndex = ((index + delta) % count + count) % count;
-            SelectProfile(cfg.Profiles[nextIndex].Id);
+            SelectProfile(cfg.Boards[nextIndex].Id);
         }
     }
 
@@ -114,7 +114,7 @@ internal sealed class ProfileResolver
             else
             {
                 var cfg = _config.Read();
-                var exists = cfg.Profiles.Any(p => p.Id == profileId);
+                var exists = cfg.Boards.Any(p => p.Id == profileId);
                 if (exists)
                 {
                     PinnedProfileId = profileId;

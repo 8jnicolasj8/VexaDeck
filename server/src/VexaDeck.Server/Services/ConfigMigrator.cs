@@ -13,27 +13,27 @@ internal static class ConfigMigrator
         if (config.Version >= ActionSchemaService.CurrentConfigVersion) return config;
 
         var profiles = config.Version < 2
-            ? config.Profiles.Select(profile => profile with
+            ? config.Boards.Select(profile => profile with
               {
                   Pages = profile.Pages.Select(page => page with
                   {
                       Buttons = page.Buttons.Select(button => MigrateButton(button, schemas)).ToList()
                   }).ToList()
               }).ToList()
-            : config.Profiles;
+            : config.Boards;
 
         // v3 adds the PC identity, client revision and v2 device fields.
         var host = config.Host;
         if (string.IsNullOrWhiteSpace(host.ServerId)) host = host with { ServerId = Guid.NewGuid().ToString("D") };
         if (string.IsNullOrWhiteSpace(host.PcName)) host = host with { PcName = Environment.MachineName };
-        if (string.IsNullOrWhiteSpace(host.PcColor)) host = host with { PcColor = "#00FF9C" };
+        if (string.IsNullOrWhiteSpace(host.PcColor)) host = host with { PcColor = "#FF7A3D" };
 
         return config with
         {
             Version = ActionSchemaService.CurrentConfigVersion,
             Host = host,
             Revision = Math.Max(1, config.Revision),
-            Profiles = profiles
+            Boards = profiles
         };
     }
 

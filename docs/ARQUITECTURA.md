@@ -75,10 +75,12 @@ flowchart TD
 ## v0.3.0 — capas nuevas
 
 ```
-mobile/                     App Android (Expo, Kotlin)
-├─ src/native/              protocolo v2, conexión, storage, descubrimiento, WoL
-├─ src/screens/             Mis PCs · Agregar PC · Shell (WebView)
-└─ modules/vexadeck-net/    módulo Kotlin: magic packet, mDNS lock, subredes
+android/                    App Android nativa (Kotlin + Compose)
+├─ app/src/main/java/app/vexadeck/android/net/   protocolo v2/v3 y reconexión
+├─ app/src/main/java/app/vexadeck/android/ui/    Principal, Botonera, utilidades
+└─ app/src/test/            vectores del protocolo v2 (JVM)
+
+mobile/                     Shell Expo histórico (ya no se compila)
 
 server/src/VexaDeck.Server/
 ├─ Services/ProtocolV2.cs   HMAC/HKDF y sobres firmados

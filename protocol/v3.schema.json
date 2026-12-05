@@ -1,0 +1,429 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vexadeck.app/protocol/v3.schema.json",
+  "title": "VexaDeck protocol v3",
+  "description": "Messages exchanged over /ws2 (signed v2 envelope) and the Studio loopback API. Field names are camelCase on the wire.",
+  "type": "object",
+  "required": ["v", "t", "d"],
+  "properties": {
+    "v": { "const": 3 },
+    "t": { "type": "string", "minLength": 1 },
+    "id": { "type": ["string", "null"] },
+    "d": { "type": "object" }
+  },
+  "additionalProperties": true,
+  "allOf": [
+    { "if": { "required": ["t"], "properties": { "t": { "const": "welcome" } } }, "then": { "properties": { "d": { "$ref": "#/$defs/WelcomeData" } } } },
+    { "if": { "required": ["t"], "properties": { "t": { "const": "config.updated" } } }, "then": { "properties": { "d": { "$ref": "#/$defs/ConfigUpdatedData" } } } },
+    { "if": { "required": ["t"], "properties": { "t": { "const": "mode.set" } } }, "then": { "properties": { "d": { "$ref": "#/$defs/ModeSetData" } } } },
+    { "if": { "required": ["t"], "properties": { "t": { "const": "mode.changed" } } }, "then": { "properties": { "d": { "$ref": "#/$defs/ModeChangedData" } } } },
+    { "if": { "required": ["t"], "properties": { "t": { "const": "board.changed" } } }, "then": { "properties": { "d": { "$ref": "#/$defs/BoardChangedData" } } } },
+    { "if": { "required": ["t"], "properties": { "t": { "const": "board.pin" } } }, "then": { "properties": { "d": { "$ref": "#/$defs/BoardPinData" } } } },
+    { "if": { "required": ["t"], "properties": { "t": { "const": "media.state" } } }, "then": { "properties": { "d": { "$ref": "#/$defs/MediaState" } } } },
+    { "if": { "required": ["t"], "properties": { "t": { "const": "media.cmd" } } }, "then": { "properties": { "d": { "$ref": "#/$defs/MediaCommand" } } } },
+    { "if": { "required": ["t"], "properties": { "t": { "const": "telemetry" } } }, "then": { "properties": { "d": { "$ref": "#/$defs/TelemetryData" } } } },
+    { "if": { "required": ["t"], "properties": { "t": { "const": "alert" } } }, "then": { "properties": { "d": { "$ref": "#/$defs/AlertData" } } } },
+    { "if": { "required": ["t"], "properties": { "t": { "const": "clipboard.send" } } }, "then": { "properties": { "d": { "$ref": "#/$defs/ClipboardSendData" } } } },
+    { "if": { "required": ["t"], "properties": { "t": { "const": "clipboard.changed" } } }, "then": { "properties": { "d": { "$ref": "#/$defs/ClipboardChangedData" } } } },
+    { "if": { "required": ["t"], "properties": { "t": { "const": "clipboard.history" } } }, "then": { "properties": { "d": { "$ref": "#/$defs/ClipboardHistoryData" } } } },
+    { "if": { "required": ["t"], "properties": { "t": { "const": "layout.reorder" } } }, "then": { "properties": { "d": { "$ref": "#/$defs/LayoutReorderData" } } } },
+    { "if": { "required": ["t"], "properties": { "t": { "const": "error" } } }, "then": { "properties": { "d": { "$ref": "#/$defs/ErrorData" } } } }
+  ],
+  "$defs": {
+    "WelcomeData": {
+      "type": "object",
+      "required": ["config", "activeModeId", "serverId", "pcName", "protocol", "caps", "configRevision"],
+      "properties": {
+        "config": { "$ref": "#/$defs/Config" },
+        "activeModeId": { "type": "string" },
+        "activeProfileId": { "type": ["string", "null"] },
+        "pinned": { "type": "boolean" },
+        "states": { "type": "object" },
+        "clipboard": { "type": ["string", "null"] },
+        "nowPlaying": { "type": ["object", "null"] },
+        "media": { "$ref": "#/$defs/MediaState" },
+        "serverVersion": { "type": "string" },
+        "serverId": { "type": "string" },
+        "pcName": { "type": "string" },
+        "pcColor": { "type": "string" },
+        "pcIcon": { "type": "string" },
+        "configRevision": { "type": "integer" },
+        "protocol": { "type": "array", "items": { "type": "integer" } },
+        "caps": { "type": "array", "items": { "type": "string" } }
+      },
+      "additionalProperties": true
+    },
+    "ConfigUpdatedData": {
+      "type": "object",
+      "required": ["config", "configRevision"],
+      "properties": {
+        "config": { "$ref": "#/$defs/Config" },
+        "configRevision": { "type": "integer" }
+      },
+      "additionalProperties": true
+    },
+    "Config": {
+      "type": "object",
+      "required": ["version", "server", "host", "revision", "defaultBoardId", "boards", "defaultModeId", "modes", "media"],
+      "properties": {
+        "version": { "type": "integer", "minimum": 3 },
+        "server": { "$ref": "#/$defs/ServerConfig" },
+        "host": { "$ref": "#/$defs/HostConfig" },
+        "revision": { "type": "integer" },
+        "devices": { "type": "array", "items": { "$ref": "#/$defs/Device" } },
+        "defaultBoardId": { "type": "string" },
+        "boards": { "type": "array", "items": { "$ref": "#/$defs/Board" } },
+        "defaultModeId": { "type": "string" },
+        "modes": { "type": "array", "items": { "$ref": "#/$defs/Mode" } },
+        "media": { "$ref": "#/$defs/MediaConfig" },
+        "clipboard": { "$ref": "#/$defs/ClipboardConfig" },
+        "alerts": { "type": "array", "items": { "$ref": "#/$defs/AlertRule" } },
+        "scripts": { "type": "array", "items": { "type": "object" } },
+        "disabledBoards": { "type": "array", "items": { "type": "string" } }
+      },
+      "additionalProperties": true
+    },
+    "ServerConfig": {
+      "type": "object",
+      "properties": {
+        "httpPort": { "type": "integer" },
+        "httpsPort": { "type": "integer" },
+        "telemetryIntervalMs": { "type": "integer", "minimum": 250 }
+      },
+      "additionalProperties": true
+    },
+    "HostConfig": {
+      "type": "object",
+      "required": ["serverId", "pcName", "pcColor", "pcIcon"],
+      "properties": {
+        "serverId": { "type": "string" },
+        "pcName": { "type": "string" },
+        "pcColor": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+        "pcIcon": { "type": "string" }
+      },
+      "additionalProperties": true
+    },
+    "Device": {
+      "type": "object",
+      "required": ["id", "name"],
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "tokenHash": { "type": ["string", "null"] },
+        "deviceKeyProtected": { "type": ["string", "null"] },
+        "protocol": { "type": "integer" },
+        "transport": { "type": ["string", "null"] },
+        "platform": { "type": ["string", "null"] },
+        "activeModeId": { "type": ["string", "null"] },
+        "lastSeen": { "type": ["string", "null"] }
+      },
+      "additionalProperties": true
+    },
+    "Board": {
+      "type": "object",
+      "required": ["id", "name", "grid", "pages"],
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "accent": { "type": "string" },
+        "grid": { "$ref": "#/$defs/Grid" },
+        "gridPortrait": { "$ref": "#/$defs/Grid" },
+        "match": { "$ref": "#/$defs/Match" },
+        "pages": { "type": "array", "items": { "$ref": "#/$defs/Page" } }
+      },
+      "additionalProperties": true
+    },
+    "Grid": {
+      "type": "object",
+      "required": ["cols", "rows"],
+      "properties": {
+        "cols": { "type": "integer", "minimum": 1 },
+        "rows": { "type": "integer", "minimum": 1 }
+      },
+      "additionalProperties": true
+    },
+    "Match": {
+      "type": "object",
+      "properties": { "processes": { "type": "array", "items": { "type": "string" } } },
+      "additionalProperties": true
+    },
+    "Page": {
+      "type": "object",
+      "required": ["id", "name", "buttons"],
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "buttons": { "type": "array", "items": { "$ref": "#/$defs/Button" } }
+      },
+      "additionalProperties": true
+    },
+    "Button": {
+      "type": "object",
+      "required": ["id", "type", "label", "pos"],
+      "properties": {
+        "id": { "type": "string" },
+        "type": { "type": "string" },
+        "label": { "type": "string" },
+        "icon": { "type": ["object", "null"] },
+        "pos": { "$ref": "#/$defs/ButtonPos" },
+        "action": { "type": ["object", "null"] },
+        "stateBinding": { "type": ["string", "null"] },
+        "folderPageId": { "type": ["string", "null"] }
+      },
+      "additionalProperties": true
+    },
+    "ButtonPos": {
+      "type": "object",
+      "required": ["row", "col", "rowSpan", "colSpan"],
+      "properties": {
+        "row": { "type": "integer", "minimum": 0 },
+        "col": { "type": "integer", "minimum": 0 },
+        "rowSpan": { "type": "integer", "minimum": 1 },
+        "colSpan": { "type": "integer", "minimum": 1 }
+      },
+      "additionalProperties": true
+    },
+    "Mode": {
+      "type": "object",
+      "required": ["id", "name", "accent", "home", "deck", "telemetryBar", "screen"],
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "icon": { "type": "string" },
+        "accent": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+        "home": { "$ref": "#/$defs/Home" },
+        "deck": { "$ref": "#/$defs/Deck" },
+        "telemetryBar": { "type": "array", "maxItems": 6, "items": { "type": "string" } },
+        "screen": { "$ref": "#/$defs/Screen" }
+      },
+      "additionalProperties": true
+    },
+    "Home": {
+      "type": "object",
+      "required": ["cols", "rows", "widgets"],
+      "properties": {
+        "cols": { "type": "integer" },
+        "rows": { "type": "integer" },
+        "widgets": { "type": "array", "items": { "$ref": "#/$defs/Widget" } }
+      },
+      "additionalProperties": true
+    },
+    "Widget": {
+      "type": "object",
+      "required": ["id", "type", "pos", "config"],
+      "properties": {
+        "id": { "type": "string" },
+        "type": {
+          "type": "string",
+          "enum": ["nowplaying", "mixer", "telemetry", "clock", "activeapp", "quickkeys", "audiooutput", "clipboard", "timer"]
+        },
+        "pos": { "$ref": "#/$defs/WidgetPos" },
+        "config": { "type": "object" }
+      },
+      "additionalProperties": true
+    },
+    "WidgetPos": {
+      "type": "object",
+      "required": ["col", "row", "w", "h"],
+      "properties": {
+        "col": { "type": "integer", "minimum": 0 },
+        "row": { "type": "integer", "minimum": 0 },
+        "w": { "type": "integer", "minimum": 1 },
+        "h": { "type": "integer", "minimum": 1 }
+      },
+      "additionalProperties": true
+    },
+    "Deck": {
+      "type": "object",
+      "properties": {
+        "defaultBoardId": { "type": ["string", "null"] },
+        "appBoards": { "type": "array", "items": { "$ref": "#/$defs/AppBoardRule" } }
+      },
+      "additionalProperties": true
+    },
+    "AppBoardRule": {
+      "type": "object",
+      "required": ["processes", "boardId"],
+      "properties": {
+        "processes": { "type": "array", "items": { "type": "string" } },
+        "boardId": { "type": "string" }
+      },
+      "additionalProperties": true
+    },
+    "Screen": {
+      "type": "object",
+      "properties": {
+        "oled": { "type": "boolean" },
+        "dimAfterMin": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": true
+    },
+    "MediaConfig": {
+      "type": "object",
+      "properties": { "source": { "type": "string" } },
+      "additionalProperties": true
+    },
+    "ClipboardConfig": {
+      "type": "object",
+      "properties": { "enabled": { "type": "boolean" } },
+      "additionalProperties": true
+    },
+    "AlertRule": {
+      "type": "object",
+      "required": ["id", "metric", "op", "value"],
+      "properties": {
+        "id": { "type": "string" },
+        "metric": { "type": "string" },
+        "op": { "type": "string", "enum": [">", ">=", "<", "<=", "=="] },
+        "value": { "type": "number" },
+        "forSeconds": { "type": "integer", "minimum": 0 },
+        "severity": { "type": "string", "enum": ["info", "warn", "critical"] },
+        "cooldownSec": { "type": "integer", "minimum": 1 },
+        "vibrate": { "type": "boolean" },
+        "banner": { "type": "boolean" }
+      },
+      "additionalProperties": true
+    },
+    "MediaState": {
+      "type": "object",
+      "required": ["source", "app", "title", "artist", "status", "positionMs", "durationMs", "capturedAt"],
+      "properties": {
+        "source": { "type": "string" },
+        "app": { "type": "string" },
+        "title": { "type": "string" },
+        "artist": { "type": "string" },
+        "album": { "type": "string" },
+        "status": { "type": "string", "enum": ["playing", "paused", "stopped", "none"] },
+        "positionMs": { "type": "integer", "minimum": 0 },
+        "durationMs": { "type": "integer", "minimum": 0 },
+        "capturedAt": { "type": "integer" },
+        "canSeek": { "type": "boolean" },
+        "canNext": { "type": "boolean" },
+        "canPrev": { "type": "boolean" },
+        "shuffle": { "type": "boolean" },
+        "repeat": { "type": "string" },
+        "artHash": { "type": ["string", "null"] },
+        "artUrl": { "type": ["string", "null"] }
+      },
+      "additionalProperties": true
+    },
+    "ModeSetData": {
+      "type": "object",
+      "required": ["modeId"],
+      "properties": { "modeId": { "type": "string" } },
+      "additionalProperties": true
+    },
+    "ModeChangedData": {
+      "type": "object",
+      "required": ["modeId", "by"],
+      "properties": {
+        "modeId": { "type": "string" },
+        "by": { "type": "string", "enum": ["device", "studio", "auto"] }
+      },
+      "additionalProperties": true
+    },
+    "BoardChangedData": {
+      "type": "object",
+      "required": ["boardId"],
+      "properties": {
+        "boardId": { "type": "string" },
+        "process": { "type": ["string", "null"] },
+        "pinned": { "type": "boolean" }
+      },
+      "additionalProperties": true
+    },
+    "BoardPinData": {
+      "type": "object",
+      "properties": { "boardId": { "type": ["string", "null"] } },
+      "additionalProperties": true
+    },
+    "MediaCommand": {
+      "type": "object",
+      "required": ["cmd"],
+      "properties": {
+        "cmd": { "type": "string", "enum": ["playpause", "next", "prev", "seek", "shuffle", "repeat"] },
+        "value": { "type": ["number", "string", "boolean", "null"] }
+      },
+      "additionalProperties": true
+    },
+    "TelemetryData": {
+      "type": "object",
+      "required": ["ts", "m"],
+      "properties": {
+        "ts": { "type": "integer" },
+        "m": { "type": "object", "additionalProperties": { "type": ["number", "string"] } }
+      },
+      "additionalProperties": true
+    },
+    "AlertData": {
+      "type": "object",
+      "required": ["alertId", "severity", "text"],
+      "properties": {
+        "alertId": { "type": "string" },
+        "severity": { "type": "string", "enum": ["info", "warn", "critical"] },
+        "metric": { "type": ["string", "null"] },
+        "text": { "type": "string" },
+        "value": { "type": ["number", "null"] },
+        "banner": { "type": "boolean" }
+      },
+      "additionalProperties": true
+    },
+    "ClipboardSendData": {
+      "type": "object",
+      "required": ["text"],
+      "properties": {
+        "text": { "type": "string", "maxLength": 10240 },
+        "paste": { "type": "boolean" }
+      },
+      "additionalProperties": true
+    },
+    "ClipboardChangedData": {
+      "type": "object",
+      "required": ["text", "ts"],
+      "properties": {
+        "text": { "type": "string", "maxLength": 10240 },
+        "ts": { "type": "integer" }
+      },
+      "additionalProperties": true
+    },
+    "ClipboardHistoryData": {
+      "type": "object",
+      "required": ["items"],
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "type": "object",
+            "required": ["text", "ts"],
+            "properties": { "text": { "type": "string" }, "ts": { "type": "integer" } },
+            "additionalProperties": true
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "LayoutReorderData": {
+      "type": "object",
+      "required": ["profileId", "pageId", "buttons"],
+      "properties": {
+        "profileId": { "type": "string" },
+        "pageId": { "type": "string" },
+        "buttons": { "type": "array", "items": { "$ref": "#/$defs/Button" } }
+      },
+      "additionalProperties": true
+    },
+    "ErrorData": {
+      "type": "object",
+      "required": ["code"],
+      "properties": {
+        "code": {
+          "type": "string",
+          "enum": ["unauthorized", "unverified", "mode_not_found", "action_failed", "unsupported_message", "rate_limited", "invalid_request"]
+        },
+        "message": { "type": "string" }
+      },
+      "additionalProperties": true
+    }
+  }
+}

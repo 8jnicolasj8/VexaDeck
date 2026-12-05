@@ -1,5 +1,35 @@
 # Decisiones de implementación
 
+## 2026-12-05 — VexaDeck 2.0.0
+
+### Versión 2.0.0 en lugar de 1.0.0
+El blueprint cerraba en 1.0.0, pero el repositorio ya había publicado 1.1.2: bajar el
+número rompe la comparación del instalador y la actualización del APK. Se usa **2.0.0**
+para que la migración a Modos/widgets/app nativa sea monótona respecto de las versiones
+ya distribuidas. `versionCode` 20000.
+
+### Studio como app React servida por el Core
+Studio no reutiliza el panel viejo (`wwwroot/admin.html`, JavaScript vanilla): se
+escribió una app React + Vite (`studio-web/`) que consume la API de loopback y se
+publica en `wwwroot/studio`. El panel viejo se conserva para funciones heredadas,
+pero `/studio` también exige loopback en el middleware.
+
+### La app Android no usa WebView
+Se implementó en Kotlin + Compose con su propio cliente del protocolo v2/v3
+(`V2Crypto.kt`, `VexaClient.kt`). La `deviceKey` se guarda cifrada con AES-GCM del
+Android Keystore y los tests JVM corren los mismos vectores que el servidor.
+
+### Errores de compilación del scaffold
+`android/app/build.gradle` tenía contenido Kotlin DSL en un archivo Groovy y el
+`compileSdk` no se leía; se reescribió en Groovy. El instalador y `build.ps1` seguían
+apuntando a `net8.0` y a `VexaDeck.Server.exe`: ahora publican `VexaDeck.exe` sobre
+`net10.0-windows10.0.19041.0`.
+
+### Alcance no implementado en esta versión
+M8 (varias PCs simultáneas y USB/ADB dentro de la app nativa) y los tests de capturas
+quedan documentados como pendientes en `docs/ESTADO-ACTUAL.md`; no se agregaron
+funciones fuera del blueprint.
+
 ## 2026-12-04 — identidad visual y sitio
 
 ### El sistema visual vive en `design/tokens.json`
