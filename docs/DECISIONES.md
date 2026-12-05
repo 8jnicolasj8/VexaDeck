@@ -19,6 +19,16 @@ Se implementó en Kotlin + Compose con su propio cliente del protocolo v2/v3
 (`V2Crypto.kt`, `VexaClient.kt`). La `deviceKey` se guarda cifrada con AES-GCM del
 Android Keystore y los tests JVM corren los mismos vectores que el servidor.
 
+### Firma del APK con una clave de release versionada
+El release 2.0.0 se firmó, en un principio, con `signingConfigs.debug`. La clave de
+depuración vive en `~/.android/debug.keystore` y cambia en cada máquina, así que el
+APK del CI y el local tenían firmas distintas: instalar uno sobre el otro falla con
+conflicto de firma, y el instalador queda rechazado sin más explicación. Ahora
+`android/app/vexadeck-release.keystore` (alias `vexadeck`) se versiona a propósito y
+`build.gradle` firma con v1/v2/v3; los secretos `-Pandroid.injected.signing.*` siguen
+reemplazándola en el CI si están definidos. Como la firma cambió respecto del primer
+APK publicado, hay que desinstalar una copia previa de 2.0.0 antes de instalar esta.
+
 ### Errores de compilación del scaffold
 `android/app/build.gradle` tenía contenido Kotlin DSL en un archivo Groovy y el
 `compileSdk` no se leía; se reescribió en Groovy. El instalador y `build.ps1` seguían
