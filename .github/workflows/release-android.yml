@@ -28,13 +28,14 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      # El input `packages` de la action pasa el texto tal cual a sdkmanager,
+      # así que un bloque multilínea llega como un solo nombre de paquete.
+      # Instalamos los paquetes en un paso aparte.
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
-        with:
-          packages: |
-            platform-tools
-            platforms;android-35
-            build-tools;35.0.0
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Make Gradle executable
         run: chmod +x android/gradlew
