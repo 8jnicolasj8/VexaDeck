@@ -32,6 +32,11 @@ if (Test-Path $assetsDir) { Remove-Item -Recurse -Force $assetsDir }
 npm --prefix web run build
 if ($LASTEXITCODE -ne 0) { throw "Web build failed." }
 
+# El APK embebe web/dist-native dentro del WebView; se rebuild acá para que el
+# instalador y la app Android no queden con bundles de versiones distintas.
+npm --prefix web run build:native
+if ($LASTEXITCODE -ne 0) { throw "Native web build failed." }
+
 # 2. Publish .NET Desktop Server
 Write-Host "`n2. Publishing .NET Server (Release win-x64, self-contained)..." -ForegroundColor Yellow
 dotnet publish server/src/VexaDeck.Server/VexaDeck.Server.csproj -c Release -r win-x64 --self-contained true

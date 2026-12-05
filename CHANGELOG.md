@@ -3,6 +3,12 @@
 Todos los cambios notables en este proyecto serán documentados en este archivo.
 El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y se adhiere a [Semantic Versioning](https://semver.org/lang/es/).
 
+## [1.1.2] - 2026-12-04
+
+### Cambiado
+- **Marca nueva en los binarios**: el instalador, el ejecutable del servidor y la app Android usan el ícono y los colores «Obsidiana + Brasa» (`design/brand/`). Se regeneraron `installer/app.ico`, `server/src/VexaDeck.Server/app.ico` y los mipmaps del APK.
+- Servidor, PWA, app Android, instalador y portable pasan a **1.1.2**. El APK usa `versionCode` 1120 y los cuatro artefactos se publicaron juntos en el release.
+
 ## [Sin publicar]
 
 ### Cambiado

@@ -49,6 +49,11 @@ const cards = t.downloads.cards.map((card) => ({
       <span class="rule" aria-hidden="true"></span>
       <h2 class="mt-3 text-3xl font-semibold tracking-[-0.03em] sm:text-[2.6rem]">{t.downloads.title}</h2>
       <p class="mt-3 max-w-2xl text-ink2">{t.downloads.lead}</p>
+      {release?.publishedAt && (
+        <p class="mt-3 font-mono text-xs text-muted">
+          {t.downloads.updated}: <span class="text-ink2">{formatDate(release.publishedAt, lang)}</span>
+        </p>
+      )}
     </div>
     {release && (
       <a href={release.notesUrl} rel="noopener" class="group inline-flex items-center gap-1.5 font-mono text-xs text-muted transition-colors hover:text-accent">

@@ -27,6 +27,7 @@ export interface Copy {
     lead: string;
     version: string;
     date: string;
+    updated: string;
     size: string;
     sha: string;
     copy: string;
@@ -131,6 +132,7 @@ const rawCopy: Record<Lang, Copy> = {
       lead: 'Los binarios viven en GitHub Releases. Los nombres son estables: el enlace siempre apunta al último release.',
       version: 'Versión',
       date: 'Publicado',
+      updated: 'Última actualización',
       size: 'Tamaño',
       sha: 'SHA-256',
       copy: 'Copiar hash',
@@ -304,6 +306,7 @@ const rawCopy: Record<Lang, Copy> = {
       lead: 'Binaries live on GitHub Releases. File names are stable, so links always point at the latest release.',
       version: 'Version',
       date: 'Published',
+      updated: 'Last updated',
       size: 'Size',
       sha: 'SHA-256',
       copy: 'Copy hash',
