@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -27,7 +29,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,12 +71,21 @@ fun DeckScreen(
         return
     }
 
-    var stack by remember(board.id) { mutableStateOf(listOf(board.pages.first().id)) }
-    val currentId = stack.lastOrNull()
-    val page = board.pages.firstOrNull { it.id == currentId } ?: board.pages.first()
+    val pagerState = rememberPagerState(
+        initialPage = 0,
+        pageCount = { board.pages.size },
+    )
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(board.id) {
+        if (pagerState.currentPage != 0) {
+            pagerState.scrollToPage(0)
+        }
+    }
     val accent = LocalAccent.current
 
-    BackHandler(enabled = stack.size > 1) { stack = stack.dropLast(1) }
+    BackHandler(enabled = pagerState.currentPage > 0) {
+        scope.launch { pagerState.animateScrollToPage(0) }
+    }
 
     Box(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 6.dp)) {
@@ -89,12 +102,16 @@ fun DeckScreen(
                     fontWeight = FontWeight.Medium,
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (stack.size > 1) {
+                    if (pagerState.currentPage > 0) {
                         Box(
                             Modifier
                                 .clip(RoundedCornerShape(999.dp))
                                 .border(1.dp, VexaColors.Hairline, RoundedCornerShape(999.dp))
-                                .pointerInput(Unit) { detectTapGestures { stack = stack.dropLast(1) } }
+                                .pointerInput(Unit) {
+                                    detectTapGestures {
+                                        scope.launch { pagerState.animateScrollToPage(0) }
+                                    }
+                                }
                                 .padding(horizontal = 10.dp, vertical = 3.dp)
                         ) {
                             Text("Volver", color = VexaColors.Text2, fontSize = 11.sp)
@@ -118,21 +135,32 @@ fun DeckScreen(
                 }
             }
 
-            ButtonGrid(
-                page = page,
-                board = board,
-                states = states,
-                online = online,
-                onAction = onAction,
-                onOpenFolder = { folderId ->
-                    val target = folderId ?: board.pages.firstOrNull { it.id != page.id }?.id
-                    if (target != null) {
-                        stack = stack + target
-                        onFolder()
-                    }
-                },
+            VerticalPager(
+                state = pagerState,
                 modifier = Modifier.fillMaxSize(),
-            )
+                beyondViewportPageCount = 1,
+            ) { pageIndex ->
+                val page = board.pages[pageIndex]
+                ButtonGrid(
+                    page = page,
+                    board = board,
+                    states = states,
+                    online = online,
+                    onAction = onAction,
+                    onOpenFolder = { folderId ->
+                        val targetIdx = if (folderId != null) {
+                            board.pages.indexOfFirst { it.id == folderId }
+                        } else {
+                            board.pages.indexOfFirst { it.id != page.id }
+                        }
+                        if (targetIdx >= 0) {
+                            scope.launch { pagerState.animateScrollToPage(targetIdx) }
+                            onFolder()
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
 
         if (board.pages.size > 1) {
@@ -143,12 +171,18 @@ fun DeckScreen(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                board.pages.forEach { item ->
+                board.pages.forEachIndexed { index, _ ->
+                    val isSelected = index == pagerState.currentPage
                     Box(
                         Modifier
-                            .size(if (item.id == page.id) 6.dp else 4.dp)
+                            .size(if (isSelected) 6.dp else 4.dp)
                             .clip(CircleShape)
-                            .background(if (item.id == page.id) accent else VexaColors.Surface3)
+                            .background(if (isSelected) accent else VexaColors.Surface3)
+                            .pointerInput(index) {
+                                detectTapGestures {
+                                    scope.launch { pagerState.animateScrollToPage(index) }
+                                }
+                            }
                     )
                 }
             }
@@ -200,6 +234,7 @@ private fun ButtonGrid(
                 "folder" -> Keycap(
                     label = button.label,
                     icon = button.icon.value,
+                    iconKind = button.icon.kind,
                     modifier = modifier,
                     active = false,
                     compact = compact,
@@ -214,6 +249,7 @@ private fun ButtonGrid(
                     Keycap(
                         label = button.label,
                         icon = button.icon.value,
+                        iconKind = button.icon.kind,
                         modifier = modifier,
                         active = active,
                         compact = compact,
@@ -224,6 +260,7 @@ private fun ButtonGrid(
                 else -> Keycap(
                     label = button.label,
                     icon = button.icon.value,
+                    iconKind = button.icon.kind,
                     modifier = modifier,
                     compact = compact,
                     onTap = { if (online) onAction(button.id, null) },

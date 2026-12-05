@@ -5,6 +5,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import android.graphics.BitmapFactory
+import android.util.Base64
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -77,7 +78,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import coil.compose.AsyncImage
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -93,6 +96,23 @@ import app.vexadeck.android.ui.theme.VexaColors
  * win over the vector fallback so a button looks the same in Studio and here.
  */
 private val iconBankCache = mutableMapOf<String, ImageBitmap?>()
+private val dataUrlIconCache = mutableMapOf<String, ImageBitmap?>()
+
+@Composable
+private fun dataUrlIcon(value: String): ImageBitmap? {
+    if (!value.startsWith("data:", ignoreCase = true)) return null
+    return remember(value) {
+        dataUrlIconCache.getOrPut(value) {
+            if (dataUrlIconCache.size > 128) dataUrlIconCache.clear()
+            runCatching {
+                val comma = value.indexOf(',')
+                if (comma < 0) return@runCatching null
+                val bytes = Base64.decode(value.substring(comma + 1), Base64.DEFAULT)
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+            }.getOrNull()
+        }
+    }
+}
 
 @Composable
 private fun bankIcon(value: String): ImageBitmap? {
@@ -147,6 +167,7 @@ fun Keycap(
     label: String,
     icon: String,
     modifier: Modifier = Modifier,
+    iconKind: String = "lucide",
     accent: Color = LocalAccent.current,
     active: Boolean = false,
     compact: Boolean = false,
@@ -168,7 +189,11 @@ fun Keycap(
     val iconColor = if (active) accent else VexaColors.Text
     val shape = RoundedCornerShape(20.dp)
 
-    val bank = bankIcon(icon)
+    val isCustomImage = iconKind.equals("exe", ignoreCase = true) ||
+        iconKind.equals("image", ignoreCase = true) ||
+        icon.startsWith("data:", ignoreCase = true)
+    val customBitmap = if (isCustomImage) dataUrlIcon(icon) else null
+    val bank = if (!isCustomImage) bankIcon(icon) else null
     val glyphSize = if (compact) 20.dp else 26.dp
 
     Box(
@@ -206,7 +231,25 @@ fun Keycap(
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            if (bank != null) {
+            if (customBitmap != null) {
+                Image(
+                    bitmap = customBitmap,
+                    contentDescription = label,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .size(glyphSize)
+                        .clip(RoundedCornerShape(6.dp)),
+                )
+            } else if (isCustomImage && (icon.startsWith("http://", ignoreCase = true) || icon.startsWith("https://", ignoreCase = true))) {
+                AsyncImage(
+                    model = icon,
+                    contentDescription = label,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .size(glyphSize)
+                        .clip(RoundedCornerShape(6.dp)),
+                )
+            } else if (bank != null) {
                 Image(
                     bitmap = bank,
                     contentDescription = label,

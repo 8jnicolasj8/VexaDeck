@@ -47,6 +47,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.ContentScale
@@ -210,17 +212,35 @@ private fun NowPlayingWidget(
     CardSurface(Modifier.fillMaxSize(), accentBorder = media.isPlaying) {
         Row(Modifier.fillMaxSize().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             if (showArt && artUrl != null) {
-                // The cover is always 1:1: `fillMaxHeight` + `aspectRatio(1f)`
-                // makes the width follow the available height.
-                AsyncImage(
-                    model = artUrl,
-                    contentDescription = "Carátula",
-                    contentScale = ContentScale.Crop,
+                val isSpotify = media.app.contains("spotify", ignoreCase = true)
+                // The cover is always 1:1; keep it compact (70% of card height)
+                // and trim the bottom ~22% Spotify watermark strip when present.
+                Box(
                     modifier = Modifier
-                        .fillMaxHeight()
+                        .fillMaxHeight(0.70f)
                         .aspectRatio(1f)
-                        .clip(RoundedCornerShape(16.dp)),
-                )
+                        .clip(RoundedCornerShape(12.dp)),
+                ) {
+                    AsyncImage(
+                        model = artUrl,
+                        contentDescription = "Carátula",
+                        contentScale = ContentScale.Crop,
+                        alignment = Alignment.TopCenter,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(
+                                if (isSpotify) {
+                                    Modifier.graphicsLayer {
+                                        scaleX = 1.28f
+                                        scaleY = 1.28f
+                                        transformOrigin = TransformOrigin(0.5f, 0f)
+                                    }
+                                } else {
+                                    Modifier
+                                }
+                            ),
+                    )
+                }
                 Spacer(Modifier.width(12.dp))
             }
             Column(Modifier.weight(1f)) {
@@ -789,6 +809,7 @@ private fun QuickKeysWidget(
                 Keycap(
                     label = button.label,
                     icon = button.icon.value,
+                    iconKind = button.icon.kind,
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                     compact = true,
                     onTap = { if (enabled) onAction(button.id, null) },
