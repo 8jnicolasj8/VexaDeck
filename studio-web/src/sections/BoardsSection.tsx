@@ -321,7 +321,7 @@ export function BoardsSection() {
                     borderColor: selected ? board.accent : undefined,
                   }}
                 >
-                  <IconGlyph name={button.icon.value} size={18} />
+                  <IconGlyph name={button.icon.value} kind={button.icon.kind} size={18} />
                   <span className="max-w-full truncate text-[9px] text-[var(--vd-text-2)]">{button.label}</span>
                   {button.pos.colSpan > 1 && button.pos.rowSpan > 1 ? (
                     <span className="mono text-[8px] text-[var(--vd-muted)]">
@@ -388,12 +388,15 @@ export function BoardsSection() {
                   <Field label={t('boards.action')}>
                     <Select
                       value={selectedButton.action?.kind ?? ''}
-                      onChange={(value) =>
+                      onChange={(value) => {
+                        const schemaIcon = actionSchemas?.kinds.find((kind) => kind.kind === value)?.icon?.replace(/^lucide:/, '') ?? selectedButton.icon.value;
                         patchButton(selectedButton.id, {
                           action: { kind: value, params: {} },
-                          icon: { ...selectedButton.icon, value: actionSchemas?.kinds.find((kind) => kind.kind === value)?.icon?.replace(/^lucide:/, '') ?? selectedButton.icon.value },
-                        })
-                      }
+                          icon: value === 'launch'
+                            ? { kind: 'auto', value: 'auto' }
+                            : { kind: 'lucide', value: schemaIcon },
+                        });
+                      }}
                       options={[{ value: '', label: t('boards.chooseAction') }, ...actionOptions]}
                     />
                   </Field>
@@ -403,14 +406,16 @@ export function BoardsSection() {
                       key={param.name}
                       param={param}
                       value={selectedButton.action?.params?.[param.name]}
-                      onChange={(value) =>
+                      onChange={(value) => {
+                        const isLaunchPath = selectedButton.action?.kind === 'launch' && param.name === 'path';
                         patchButton(selectedButton.id, {
                           action: {
                             kind: selectedButton.action?.kind ?? '',
                             params: { ...(selectedButton.action?.params ?? {}), [param.name]: value },
                           },
-                        })
-                      }
+                          ...(isLaunchPath ? { icon: { kind: 'auto', value: 'auto' } } : {}),
+                        });
+                      }}
                     />
                   ))}
 
@@ -429,6 +434,18 @@ export function BoardsSection() {
               )}
 
               <Field label={t('boards.icon')}>
+                {selectedButton.action?.kind === 'launch' ? (
+                  <div className="mb-1.5 flex items-center gap-2">
+                    <Button
+                      onClick={() => patchButton(selectedButton.id, { icon: { kind: 'auto', value: 'auto' } })}
+                    >
+                      Usar ícono de la app
+                    </Button>
+                    {selectedButton.icon.kind === 'exe' || selectedButton.icon.kind === 'auto' ? (
+                      <span className="text-[10px] text-[var(--vd-muted)]">Ícono de la app activo</span>
+                    ) : null}
+                  </div>
+                ) : null}
                 <div className="flex max-h-44 flex-wrap gap-1 overflow-y-auto pr-1">
                   {iconChoices.map((icon) => (
                     <button
@@ -585,6 +602,40 @@ function ProcessPicker({ label, value, onChange }: { label: string; value: unkno
   );
 }
 
+/** Board/profile selector for `profile-picker` params. */
+function ProfilePicker({
+  label,
+  value,
+  allowAuto,
+  onChange,
+}: {
+  label: string;
+  value: unknown;
+  allowAuto?: boolean;
+  onChange: (value: unknown) => void;
+}) {
+  const { config } = useStudio();
+  const current = typeof value === 'string' ? value : '';
+  const boards = config?.boards ?? [];
+
+  const options = useMemo(() => {
+    const list = boards.map((board) => ({ value: board.id, label: board.name || board.id }));
+    if (allowAuto) {
+      list.unshift({ value: 'auto', label: 'Automático (app activa)' });
+    }
+    if (current && !list.some((option) => option.value === current)) {
+      list.push({ value: current, label: current });
+    }
+    return [{ value: '', label: t('common.none') }, ...list];
+  }, [boards, allowAuto, current]);
+
+  return (
+    <Field label={label}>
+      <Select value={current} onChange={onChange} options={options} />
+    </Field>
+  );
+}
+
 function ParamField({
   param,
   value,
@@ -620,6 +671,16 @@ function ParamField({
           onChange={onChange}
         />
       </Field>
+    );
+  }
+  if (param.type === 'profile-picker') {
+    return (
+      <ProfilePicker
+        label={label}
+        value={value}
+        allowAuto={param.allowAuto}
+        onChange={onChange}
+      />
     );
   }
   if (param.type === 'app-picker') {

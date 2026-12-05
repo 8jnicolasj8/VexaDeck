@@ -97,13 +97,34 @@ const bankIcons = new Set(ICON_BANK);
 
 export function IconGlyph({
   name,
+  kind,
   size = 18,
   className,
 }: {
   name: string;
+  kind?: string;
   size?: number;
   className?: string;
 }) {
+  const isImage =
+    kind === 'exe' ||
+    kind === 'image' ||
+    name.startsWith('/icons/') ||
+    name.startsWith('data:') ||
+    name.startsWith('http://') ||
+    name.startsWith('https://');
+  if (isImage && name && name !== 'auto') {
+    return (
+      <img
+        src={name}
+        alt=""
+        width={size}
+        height={size}
+        className={`shrink-0 rounded object-contain ${className ?? ''}`}
+        style={{ width: size, height: size }}
+      />
+    );
+  }
   const key = name.replace(/^lucide:/, '').toLowerCase();
   if (bankIcons.has(key)) {
     return (

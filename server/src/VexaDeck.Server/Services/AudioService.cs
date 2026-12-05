@@ -154,14 +154,31 @@ internal sealed class AudioService : IDisposable
         }
     }
 
+    private void EnsureDefaultPlaybackLocked()
+    {
+        try
+        {
+            if (!_enumerator.HasDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia)) return;
+            using var current = _enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+            if (_defaultPlayback is null || !string.Equals(_defaultPlayback.ID, current.ID, StringComparison.Ordinal))
+            {
+                AttachDevices();
+                NotifyStates();
+            }
+        }
+        catch { }
+    }
+
     public void SetAppVolume(string processName, float percent)
     {
         lock (_lock)
         {
             try
             {
+                EnsureDefaultPlaybackLocked();
                 if (_defaultPlayback is null) return;
                 var scalar = Math.Clamp(percent / 100f, 0f, 1f);
+                _defaultPlayback.AudioSessionManager.RefreshSessions();
                 var sessions = _defaultPlayback.AudioSessionManager.Sessions;
                 for (var i = 0; i < sessions.Count; i++)
                 {
@@ -182,7 +199,9 @@ internal sealed class AudioService : IDisposable
         {
             try
             {
+                EnsureDefaultPlaybackLocked();
                 if (_defaultPlayback is null) return;
+                _defaultPlayback.AudioSessionManager.RefreshSessions();
                 var sessions = _defaultPlayback.AudioSessionManager.Sessions;
                 for (var i = 0; i < sessions.Count; i++)
                 {
@@ -209,7 +228,9 @@ internal sealed class AudioService : IDisposable
         {
             try
             {
+                EnsureDefaultPlaybackLocked();
                 if (_defaultPlayback is null) return [];
+                _defaultPlayback.AudioSessionManager.RefreshSessions();
                 var sessions = _defaultPlayback.AudioSessionManager.Sessions;
                 for (var i = 0; i < sessions.Count; i++)
                 {
@@ -217,20 +238,32 @@ internal sealed class AudioService : IDisposable
                     try
                     {
                         if (session.State == AudioSessionState.AudioSessionStateExpired) continue;
-                        var pid = (int)session.GetProcessID;
-                        if (pid <= 4) continue; // system / idle sessions
 
                         string process;
+                        string name;
                         string title;
-                        try
+                        if (session.IsSystemSoundsSession)
                         {
-                            using var proc = Process.GetProcessById(pid);
-                            process = proc.ProcessName.ToLowerInvariant() + ".exe";
-                            title = proc.MainWindowTitle ?? "";
+                            process = "system.sounds";
+                            name = "Sonidos del sistema";
+                            title = "";
                         }
-                        catch { continue; }
+                        else
+                        {
+                            var pid = (int)session.GetProcessID;
+                            if (pid <= 4) continue; // system / idle sessions
 
-                        if (process == "audiodg.exe") continue;
+                            try
+                            {
+                                using var proc = Process.GetProcessById(pid);
+                                process = proc.ProcessName.ToLowerInvariant() + ".exe";
+                                title = proc.MainWindowTitle ?? "";
+                            }
+                            catch { continue; }
+
+                            if (process == "audiodg.exe") continue;
+                            name = FriendlyName(process);
+                        }
 
                         var volume = 100;
                         var muted = false;
@@ -241,7 +274,7 @@ internal sealed class AudioService : IDisposable
 
                         var entry = new AudioAppSession(
                             process,
-                            FriendlyName(process),
+                            name,
                             title,
                             volume,
                             muted,
@@ -253,7 +286,7 @@ internal sealed class AudioService : IDisposable
                         if (result.TryGetValue(process, out var existing) && existing.Peak >= entry.Peak) continue;
                         result[process] = entry;
                     }
-                    finally { session.Dispose(); }
+                    catch { }
                 }
             }
             catch (Exception ex)
@@ -282,7 +315,9 @@ internal sealed class AudioService : IDisposable
         {
             try
             {
+                EnsureDefaultPlaybackLocked();
                 if (_defaultPlayback is null) return false;
+                _defaultPlayback.AudioSessionManager.RefreshSessions();
                 var sessions = _defaultPlayback.AudioSessionManager.Sessions;
                 var newMute = false;
                 for (var i = 0; i < sessions.Count; i++)
@@ -413,6 +448,10 @@ internal sealed class AudioService : IDisposable
     {
         try
         {
+            if (target.Equals("system.sounds", StringComparison.OrdinalIgnoreCase))
+            {
+                return session.IsSystemSoundsSession;
+            }
             var pid = (int)session.GetProcessID;
             if (pid != 0)
             {

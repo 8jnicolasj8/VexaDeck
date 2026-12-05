@@ -424,7 +424,7 @@ internal sealed class ConfigService
                             new("b8", "action", "Bloquear PC", new("lucide", "lock"), new(1, 3), new("power", new() { ["cmd"] = "lock" })),
 
                             new("b9", "toggle", "Audio", new("lucide", "volume-2"), new(2, 0), new("mute.toggle", new() { ["target"] = "master" }), "audio.muted"),
-                            new("b10", "action", "Spotify", new("lucide", "music"), new(2, 1), new("launch", new() { ["path"] = "spotify.exe" })),
+                            new("b10", "action", "Spotify", new("auto", "auto"), new(2, 1), new("launch", new() { ["path"] = "spotify.exe" })),
                             new("b11", "action", "Salida audio", new("lucide", "headphones"), new(2, 2), new("audio.device", new() { ["flow"] = "output", ["mode"] = "cycle" })),
                             new("b12", "action", "Terminal", new("lucide", "terminal"), new(2, 3), new("launch", new() { ["path"] = "wt.exe" }))
                         ])
