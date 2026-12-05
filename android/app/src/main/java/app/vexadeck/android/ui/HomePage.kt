@@ -5,7 +5,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -51,7 +54,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.vexadeck.android.data.AudioApp
 import app.vexadeck.android.data.DeckButton
+import app.vexadeck.android.data.ForegroundInfo
 import app.vexadeck.android.data.HomeSpec
 import app.vexadeck.android.data.MediaState
 import app.vexadeck.android.data.Metrics
@@ -83,11 +88,15 @@ fun HomeScreen(
     states: Map<String, JsonElement>,
     artUrl: String?,
     activeBoardName: String?,
+    foreground: ForegroundInfo,
+    audioApps: List<AudioApp>,
     online: Boolean,
     onMedia: (String, Double?) -> Unit,
     onAction: (String, JsonElement?) -> Unit,
     onVolume: (Int) -> Unit,
     onMute: () -> Unit,
+    onAppVolume: (String, Int) -> Unit,
+    onAppMute: (String, Boolean) -> Unit,
     onClipboard: () -> Unit,
     onOpenUtilities: () -> Unit,
     modifier: Modifier = Modifier,
@@ -114,9 +123,18 @@ fun HomeScreen(
 
             "clock" -> ClockWidget(widget)
             "telemetry" -> TelemetryWidget(widget, telemetry)
-            "mixer" -> MixerWidget(widget, states, enabled = online, onVolume = onVolume, onMute = onMute)
+            "mixer" -> MixerWidget(
+                widget = widget,
+                states = states,
+                apps = audioApps,
+                enabled = online,
+                onVolume = onVolume,
+                onMute = onMute,
+                onAppVolume = onAppVolume,
+                onAppMute = onAppMute,
+            )
             "audiooutput" -> AudioOutputWidget(states, enabled = online, onVolume = onVolume, onMute = onMute)
-            "activeapp" -> ActiveAppWidget(activeBoardName, online)
+            "activeapp" -> ActiveAppWidget(foreground, activeBoardName, online)
             "quickkeys" -> QuickKeysWidget(widget, enabled = online, onAction = onAction)
             "clipboard" -> ClipboardWidget(onOpenUtilities)
             "timer" -> TimerWidget(widget)
@@ -192,13 +210,15 @@ private fun NowPlayingWidget(
     CardSurface(Modifier.fillMaxSize(), accentBorder = media.isPlaying) {
         Row(Modifier.fillMaxSize().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             if (showArt && artUrl != null) {
+                // The cover is always 1:1: `fillMaxHeight` + `aspectRatio(1f)`
+                // makes the width follow the available height.
                 AsyncImage(
                     model = artUrl,
                     contentDescription = "Carátula",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxHeight()
-                        .width(96.dp)
+                        .aspectRatio(1f)
                         .clip(RoundedCornerShape(16.dp)),
                 )
                 Spacer(Modifier.width(12.dp))
@@ -274,8 +294,9 @@ private fun NowPlayingWidget(
                     }
                 }
 
+                // Centred against the progress bar above, which spans the column.
+                Box(Modifier.fillMaxWidth().padding(top = 6.dp), contentAlignment = Alignment.Center) {
                 Row(
-                    Modifier.fillMaxWidth().padding(top = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -298,6 +319,7 @@ private fun NowPlayingWidget(
                     }
                     MediaIcon(Icons.Filled.SkipNext, false, enabled && media.canNext) { onMedia("next", null) }
                     MediaIcon(Icons.Filled.Repeat, media.repeat != null && media.repeat != "none", enabled) { onMedia("repeat", null) }
+                }
                 }
             }
         }
@@ -419,15 +441,30 @@ private fun TelemetryWidget(widget: WidgetInstance, telemetry: Map<String, Doubl
 private fun MixerWidget(
     widget: WidgetInstance,
     states: Map<String, JsonElement>,
+    apps: List<AudioApp>,
     enabled: Boolean,
     onVolume: (Int) -> Unit,
     onMute: () -> Unit,
+    onAppVolume: (String, Int) -> Unit,
+    onAppMute: (String, Boolean) -> Unit,
 ) {
     val master = (states["audio.masterVolume"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toFloatOrNull() ?: 50f
     val muted = (states["audio.muted"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toBoolean() ?: false
     var local by remember { mutableStateOf<Float?>(null) }
+    var lastSent by remember { mutableLongStateOf(0L) }
     val value = local ?: master
     val accent = LocalAccent.current
+
+    // The PC confirms the volume with a `state.update`; sending while dragging
+    // keeps the fader live instead of waiting for the finger to lift.
+    fun emitMaster(next: Float) {
+        local = next
+        val now = System.currentTimeMillis()
+        if (now - lastSent > 120) {
+            lastSent = now
+            onVolume(next.toInt())
+        }
+    }
 
     CardSurface(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxSize().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -444,7 +481,15 @@ private fun MixerWidget(
                             onDragCancel = { local = null },
                         ) { change, _ ->
                             change.consume()
-                            local = (100f * (1f - change.position.y / size.height)).coerceIn(0f, 100f)
+                            emitMaster((100f * (1f - change.position.y / size.height)).coerceIn(0f, 100f))
+                        }
+                    }
+                    .pointerInput(enabled) {
+                        if (!enabled) return@pointerInput
+                        detectTapGestures { offset ->
+                            val next = (100f * (1f - offset.y / size.height)).coerceIn(0f, 100f)
+                            local = next
+                            onVolume(next.toInt())
                         }
                     },
                 contentAlignment = Alignment.BottomCenter,
@@ -456,39 +501,161 @@ private fun MixerWidget(
                         .background(accent)
                 )
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.SpaceBetween) {
-                Column {
-                    Text("GENERAL", color = VexaColors.Muted, fontSize = 9.sp, letterSpacing = 0.8.sp)
-                    Text(
-                        text = "${value.toInt()}%",
-                        color = VexaColors.Text,
-                        fontSize = 22.sp,
-                        fontFamily = GeistMono,
-                    )
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("GENERAL", color = VexaColors.Muted, fontSize = 9.sp, letterSpacing = 0.8.sp)
+                        Text(
+                            text = "${value.toInt()}%",
+                            color = VexaColors.Text,
+                            fontSize = 18.sp,
+                            fontFamily = GeistMono,
+                        )
+                    }
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .border(1.dp, VexaColors.Hairline, RoundedCornerShape(999.dp))
+                            .clickable(enabled = enabled) { onMute() }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (muted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
+                            contentDescription = "Silenciar",
+                            tint = if (muted) VexaColors.Danger else VexaColors.Text2,
+                            modifier = Modifier.size(15.dp),
+                        )
+                    }
                 }
-                Row(
-                    Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .border(1.dp, VexaColors.Hairline, RoundedCornerShape(999.dp))
-                        .clickable(enabled = enabled) { onMute() }
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = if (muted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
-                        contentDescription = "Silenciar",
-                        tint = if (muted) VexaColors.Danger else VexaColors.Text2,
-                        modifier = Modifier.size(16.dp),
-                    )
+
+                // One row per process with a live audio session on the PC.
+                if (apps.isEmpty()) {
+                    Spacer(Modifier.height(6.dp))
                     Text(
-                        text = if (muted) "Silenciado" else "Silenciar",
-                        color = VexaColors.Text2,
-                        fontSize = 11.sp,
-                        modifier = Modifier.padding(start = 6.dp),
+                        text = if (enabled) "Ninguna app emite sonido" else "Sin conexión",
+                        color = VexaColors.Muted,
+                        fontSize = 10.sp,
                     )
+                } else {
+                    Column(
+                        Modifier
+                            .padding(top = 6.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        apps.take(8).forEach { app ->
+                            AppMixerRow(
+                                app = app,
+                                enabled = enabled,
+                                accent = accent,
+                                onVolume = onAppVolume,
+                                onMute = onAppMute,
+                            )
+                        }
+                    }
                 }
             }
         }
+    }
+}
+
+/** One mixer strip: dot when the app is really sounding, slider, mute. */
+@Composable
+private fun AppMixerRow(
+    app: AudioApp,
+    enabled: Boolean,
+    accent: Color,
+    onVolume: (String, Int) -> Unit,
+    onMute: (String, Boolean) -> Unit,
+) {
+    var local by remember(app.process) { mutableStateOf(app.volume.toFloat()) }
+    var dragging by remember(app.process) { mutableStateOf(false) }
+    var lastSent by remember(app.process) { mutableLongStateOf(0L) }
+    LaunchedEffect(app.volume) { if (!dragging) local = app.volume.toFloat() }
+    val sounding = app.peak > 3 && !app.muted
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(
+            Modifier
+                .size(5.dp)
+                .clip(CircleShape)
+                .background(if (sounding) accent else VexaColors.Surface3)
+        )
+        Text(
+            text = app.name,
+            color = if (app.muted) VexaColors.Muted else VexaColors.Text2,
+            fontSize = 10.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.width(56.dp),
+        )
+        Box(
+            Modifier
+                .weight(1f)
+                .height(16.dp)
+                .pointerInput(app.process, enabled) {
+                    if (!enabled) return@pointerInput
+                    detectDragGestures(
+                        onDragStart = { dragging = true },
+                        onDragEnd = {
+                            dragging = false
+                            onVolume(app.process, local.toInt())
+                        },
+                        onDragCancel = { dragging = false },
+                    ) { change, _ ->
+                        change.consume()
+                        local = (100f * (change.position.x / size.width)).coerceIn(0f, 100f)
+                        val now = System.currentTimeMillis()
+                        if (now - lastSent > 140) {
+                            lastSent = now
+                            onVolume(app.process, local.toInt())
+                        }
+                    }
+                }
+                .pointerInput(app.process, enabled) {
+                    if (!enabled) return@pointerInput
+                    detectTapGestures { offset ->
+                        local = (100f * (offset.x / size.width)).coerceIn(0f, 100f)
+                        onVolume(app.process, local.toInt())
+                    }
+                },
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(VexaColors.Surface3)
+            )
+            Box(
+                Modifier
+                    .fillMaxWidth(local / 100f)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(if (app.muted) VexaColors.Muted else accent)
+            )
+        }
+        Text(
+            text = "${local.toInt()}",
+            color = VexaColors.Muted,
+            fontSize = 9.sp,
+            fontFamily = GeistMono,
+            textAlign = androidx.compose.ui.text.style.TextAlign.End,
+            modifier = Modifier.width(20.dp),
+        )
+        Icon(
+            imageVector = if (app.muted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
+            contentDescription = "Silenciar ${app.name}",
+            tint = if (app.muted) VexaColors.Danger else VexaColors.Text2,
+            modifier = Modifier
+                .size(18.dp)
+                .clip(CircleShape)
+                .clickable(enabled = enabled) { onMute(app.process, !app.muted) },
+        )
     }
 }
 
@@ -549,7 +716,8 @@ private fun MiniButton(label: String, enabled: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ActiveAppWidget(boardName: String?, online: Boolean) {
+private fun ActiveAppWidget(foreground: ForegroundInfo, boardName: String?, online: Boolean) {
+    val appName = foreground.name.ifBlank { if (online) "Escritorio" else "Ninguna" }
     CardSurface(Modifier.fillMaxSize()) {
         Column(
             Modifier.fillMaxSize().padding(12.dp),
@@ -557,7 +725,7 @@ private fun ActiveAppWidget(boardName: String?, online: Boolean) {
         ) {
             Text("APP ACTIVA", color = VexaColors.Muted, fontSize = 9.sp, letterSpacing = 0.8.sp)
             Text(
-                text = boardName ?: "Ninguna",
+                text = appName,
                 color = VexaColors.Text,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
@@ -565,6 +733,24 @@ private fun ActiveAppWidget(boardName: String?, online: Boolean) {
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 4.dp),
             )
+            if (foreground.title.isNotBlank()) {
+                Text(
+                    text = foreground.title,
+                    color = VexaColors.Text2,
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (!boardName.isNullOrBlank()) {
+                Text(
+                    text = "Botonera: $boardName",
+                    color = VexaColors.Muted,
+                    fontSize = 9.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
                 Box(
                     Modifier

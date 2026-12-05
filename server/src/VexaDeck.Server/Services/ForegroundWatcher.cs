@@ -6,7 +6,7 @@ namespace VexaDeck.Server.Services;
 
 internal sealed class ForegroundWatcher : IDisposable
 {
-    public event Action<string, string>? ForegroundChanged;
+    public event Action<string, string, string>? ForegroundChanged;
 
     private delegate void WinEventDelegate(IntPtr hWinEventHook, uint eventType, IntPtr hwnd, int idObject, int idChild, uint dwEventThread, uint dwmsEventTime);
 
@@ -24,6 +24,9 @@ internal sealed class ForegroundWatcher : IDisposable
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
 
     [DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
@@ -48,6 +51,7 @@ internal sealed class ForegroundWatcher : IDisposable
     private string _lastProcessName = "";
     private string _pendingProcessName = "";
     private string _pendingFullPath = "";
+    private string _pendingTitle = "";
     private readonly object _lock = new();
 
     public ForegroundWatcher()
@@ -85,6 +89,12 @@ internal sealed class ForegroundWatcher : IDisposable
         GetWindowThreadProcessId(hwnd, out var pid);
         if (pid == 0) return;
 
+        // The window caption tells the phone what the app is showing (song,
+        // document, game level), which the process name alone cannot.
+        var title = new StringBuilder(512);
+        var titleLength = GetWindowText(hwnd, title, title.Capacity);
+        var windowTitle = titleLength > 0 ? title.ToString().Trim() : "";
+
         var fullPath = GetProcessImagePath(pid);
         var processName = Path.GetFileName(fullPath).ToLowerInvariant();
 
@@ -109,6 +119,7 @@ internal sealed class ForegroundWatcher : IDisposable
         {
             _pendingProcessName = processName;
             _pendingFullPath = fullPath;
+            _pendingTitle = windowTitle;
             // 150 ms debounce
             _debounceTimer.Change(150, Timeout.Infinite);
         }
@@ -118,15 +129,17 @@ internal sealed class ForegroundWatcher : IDisposable
     {
         string process;
         string path;
+        string title;
         lock (_lock)
         {
             process = _pendingProcessName;
             path = _pendingFullPath;
+            title = _pendingTitle;
             if (string.IsNullOrEmpty(process) || process == _lastProcessName) return;
             _lastProcessName = process;
         }
 
-        ForegroundChanged?.Invoke(process, path);
+        ForegroundChanged?.Invoke(process, path, title);
     }
 
     private static uint ResolveUwpChildProcess(IntPtr parentHwnd)

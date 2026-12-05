@@ -83,6 +83,8 @@ fun VexaApp(vm: VexaViewModel) {
     val telemetry by vm.telemetry.collectAsStateWithLifecycle()
     val states by vm.states.collectAsStateWithLifecycle()
     val clipboard by vm.clipboard.collectAsStateWithLifecycle()
+    val foreground by vm.foreground.collectAsStateWithLifecycle()
+    val audioApps by vm.audioApps.collectAsStateWithLifecycle()
     val alerts by vm.alerts.collectAsStateWithLifecycle()
     val pairing by vm.pairing.collectAsStateWithLifecycle()
     val pairingError by vm.pairingError.collectAsStateWithLifecycle()
@@ -178,11 +180,15 @@ fun VexaApp(vm: VexaViewModel) {
                             states = states,
                             artUrl = vm.client.artUrl(media.artHash),
                             activeBoardName = vm.board?.name,
+                            foreground = foreground,
+                            audioApps = audioApps,
                             online = status.state == LinkState.Connected,
                             onMedia = { cmd, value -> vm.mediaCommand(cmd, value) },
                             onAction = { id, value -> vm.sendAction(id, value) },
                             onVolume = { vm.setMasterVolume(it) },
                             onMute = { vm.toggleMute() },
+                            onAppVolume = { process, value -> vm.setAppVolume(process, value) },
+                            onAppMute = { process, muted -> vm.setAppMute(process, muted) },
                             onClipboard = { showUtilities = true },
                             onOpenUtilities = { showUtilities = true },
                         )

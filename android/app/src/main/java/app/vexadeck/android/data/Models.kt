@@ -207,8 +207,29 @@ data class Welcome(
     val pcName: String? = null,
     val pcColor: String? = null,
     val pcIcon: String? = null,
+    val activeProcess: String = "",
+    val activeProcessTitle: String = "",
     val configRevision: Int = 0,
     val serverVersion: String = "",
+)
+
+/** One process with a live audio session on the PC (the mixer rows). */
+@Serializable
+data class AudioApp(
+    val process: String = "",
+    val name: String = "",
+    val title: String = "",
+    val volume: Int = 100,
+    val muted: Boolean = false,
+    val peak: Int = 0,
+    val active: Boolean = false,
+)
+
+/** The window in the foreground on the PC, for the "app activa" widget. */
+data class ForegroundInfo(
+    val process: String = "",
+    val name: String = "",
+    val title: String = "",
 )
 
 @Serializable
@@ -236,7 +257,8 @@ object Metrics {
         "gpu.load" to MetricInfo("GPU", "%", 100.0),
         "gpu.temp" to MetricInfo("GPU", "°", 100.0),
         "gpu.vram" to MetricInfo("VRAM", "%", 100.0),
-        "ram.used" to MetricInfo("RAM", "GB", 32.0),
+        "ram.used" to MetricInfo("RAM", "%", 100.0),
+        "ram.used_gb" to MetricInfo("RAM", "GB", 32.0),
         "disk.usage" to MetricInfo("DISCO", "%", 100.0),
         "net.down" to MetricInfo("↓", "MB/s", 100.0),
         "net.up" to MetricInfo("↑", "MB/s", 100.0),

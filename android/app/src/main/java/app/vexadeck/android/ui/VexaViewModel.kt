@@ -38,6 +38,8 @@ class VexaViewModel(application: Application) : AndroidViewModel(application) {
     val media = client.media
     val states = client.states
     val clipboard = client.clipboard
+    val foreground = client.foreground
+    val audioApps = client.audioApps
 
     private val _alerts = MutableStateFlow<List<AlertEvent>>(emptyList())
     val alerts: StateFlow<List<AlertEvent>> = _alerts.asStateFlow()
@@ -176,6 +178,10 @@ class VexaViewModel(application: Application) : AndroidViewModel(application) {
     })
 
     fun mediaCommand(cmd: String, value: Double? = null) = client.mediaCommand(cmd, value)
+
+    fun setAppVolume(process: String, value: Int) = client.setAppVolume(process, value)
+
+    fun setAppMute(process: String, muted: Boolean) = client.setAppMute(process, muted)
 
     fun sendClipboard(text: String, paste: Boolean) = client.sendClipboard(text, paste)
 

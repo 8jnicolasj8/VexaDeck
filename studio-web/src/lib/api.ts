@@ -45,6 +45,11 @@ export const api = {
     request<AppInfo[]>(`/api/admin/apps?source=${source}`),
   processes: () => request<ProcessInfo[]>('/api/admin/processes'),
   actionSchemas: () => request<ActionSchemas>('/api/admin/action-schemas'),
+  pickFile: (kind: 'launch' | 'script' = 'launch') =>
+    request<{ success: boolean; path?: string; name?: string; fullPath?: string; cancelled?: boolean; error?: string }>(
+      '/api/admin/pick-file',
+      { method: 'POST', body: JSON.stringify({ kind }) },
+    ),
   scripts: () => request<ScriptInfo[]>('/api/admin/scripts'),
   host: () => request<HostInfo>('/api/admin/host'),
   saveHost: (patch: Partial<HostInfo['host']>) =>

@@ -4,7 +4,9 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -69,9 +71,13 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -81,6 +87,27 @@ import app.vexadeck.android.data.Mode
 import app.vexadeck.android.ui.theme.GeistMono
 import app.vexadeck.android.ui.theme.LocalAccent
 import app.vexadeck.android.ui.theme.VexaColors
+
+/**
+ * The 160 line icons shipped in `assets/icons/buttons` (design/buttons). They
+ * win over the vector fallback so a button looks the same in Studio and here.
+ */
+private val iconBankCache = mutableMapOf<String, ImageBitmap?>()
+
+@Composable
+private fun bankIcon(value: String): ImageBitmap? {
+    val context = LocalContext.current
+    val key = value.removePrefix("lucide:").lowercase()
+    return remember(key) {
+        iconBankCache.getOrPut(key) {
+            runCatching {
+                context.assets.open("icons/buttons/$key.png").use { stream ->
+                    BitmapFactory.decodeStream(stream)?.asImageBitmap()
+                }
+            }.getOrNull()
+        }
+    }
+}
 
 fun iconFor(value: String): ImageVector = when (value.lowercase()) {
     "power", "power-settings", "shutdown", "apagar" -> Icons.Filled.PowerSettingsNew
@@ -141,6 +168,9 @@ fun Keycap(
     val iconColor = if (active) accent else VexaColors.Text
     val shape = RoundedCornerShape(20.dp)
 
+    val bank = bankIcon(icon)
+    val glyphSize = if (compact) 20.dp else 26.dp
+
     Box(
         modifier = modifier
             .graphicsLayer {
@@ -176,12 +206,21 @@ fun Keycap(
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(
-                imageVector = iconFor(icon),
-                contentDescription = label,
-                tint = iconColor,
-                modifier = Modifier.size(if (compact) 20.dp else 26.dp),
-            )
+            if (bank != null) {
+                Image(
+                    bitmap = bank,
+                    contentDescription = label,
+                    colorFilter = ColorFilter.tint(iconColor),
+                    modifier = Modifier.size(glyphSize),
+                )
+            } else {
+                Icon(
+                    imageVector = iconFor(icon),
+                    contentDescription = label,
+                    tint = iconColor,
+                    modifier = Modifier.size(glyphSize),
+                )
+            }
             if (label.isNotBlank() && !compact) {
                 Text(
                     text = label,

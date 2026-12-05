@@ -80,6 +80,8 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
     private WebApplication? _app;
     private Task? _certificateWatcher;
     private Task? _telemetryLoop;
+    private Task? _audioSessionsLoop;
+    private volatile string _foregroundTitle = "";
     private readonly Dictionary<string, (DateTimeOffset Since, DateTimeOffset? LastFired)> _alertState = new();
 
     public LocalServer(string dataDir)
@@ -137,13 +139,30 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
             Broadcast(boardPayload);
         };
 
-        _foregroundWatcher.ForegroundChanged += (procName, fullPath) =>
+        _foregroundWatcher.ForegroundChanged += (procName, fullPath, title) =>
         {
             _profileResolver.Resolve(procName, fullPath);
+            _foregroundTitle = title;
             if (!string.IsNullOrEmpty(fullPath))
             {
                 _ = Task.Run(() => _iconService.GetOrExtractIcon(fullPath));
             }
+
+            // The phone's "app activa" widget needs the process and the window
+            // caption even when the board does not change.
+            var foregroundPayload = JsonSerializer.SerializeToUtf8Bytes(new
+            {
+                v = 3,
+                t = "foreground",
+                d = new
+                {
+                    process = procName,
+                    name = PrettyProcess(procName),
+                    title,
+                    boardId = _profileResolver.ActiveProfileId
+                }
+            }, ConfigService.JsonOptions);
+            Broadcast(foregroundPayload);
         };
 
         _clipboard.ClipboardChanged += (text, ts) =>
@@ -902,10 +921,40 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
         await _app.StartAsync(_stop.Token);
         _certificateWatcher = _certificates.WatchNetworkChangesAsync(_stop.Token);
         _telemetryLoop = RunTelemetryLoopAsync(_stop.Token);
+        _audioSessionsLoop = RunAudioSessionsLoopAsync(_stop.Token);
 
         var host = _identity.Ensure();
         _mdns = new MdnsAdvertiser(host.PcName ?? Environment.MachineName, host.ServerId, _config.Read().Server.HttpPort, NetworkInfo.GetLanAddresses());
         _mdns.Start();
+    }
+
+    /// <summary>
+    /// Pushes the per-app mixer state once a second while a phone is connected.
+    /// Peak levels move constantly, so this is a separate, cheaper loop than the
+    /// hardware telemetry one.
+    /// </summary>
+    private async Task RunAudioSessionsLoopAsync(CancellationToken token)
+    {
+        var last = "";
+        while (!token.IsCancellationRequested)
+        {
+            try
+            {
+                await Task.Delay(1000, token);
+                if (_sessions.IsEmpty) continue;
+                var payload = JsonSerializer.Serialize(new
+                {
+                    v = 3,
+                    t = "audio.sessions",
+                    d = new { apps = _audio.GetAppSessions() }
+                }, ConfigService.JsonOptions);
+                if (payload == last) continue;
+                last = payload;
+                Broadcast(Encoding.UTF8.GetBytes(payload));
+            }
+            catch (OperationCanceledException) { break; }
+            catch { }
+        }
     }
 
     private async Task RunTelemetryLoopAsync(CancellationToken token)
@@ -1250,6 +1299,9 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
         {
             config = legacy ? (object)LegacyConfig(cfg with { Devices = [] }) : cfg with { Devices = [] },
             activeProfileId = _profileResolver.ActiveProfileId,
+            activeBoardId = _profileResolver.ActiveProfileId,
+            activeProcess = _profileResolver.ActiveProcess,
+            activeProcessTitle = _foregroundTitle,
             activeModeId,
             pinned = _profileResolver.IsPinned,
             states = _audio.GetInitialStates(),
@@ -1468,6 +1520,15 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
         };
     }
 
+    /// <summary>"chrome.exe" → "Chrome" for the phone widgets.</summary>
+    private static string PrettyProcess(string process)
+    {
+        if (string.IsNullOrWhiteSpace(process)) return "";
+        var name = process.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? process[..^4] : process;
+        if (name.Length == 0) return process;
+        return char.ToUpperInvariant(name[0]) + name[1..];
+    }
+
     private object? HandleV2Message(ClientSession session, JsonElement root)
     {
         var kind = root.TryGetProperty("t", out var tEl) ? tEl.GetString() : null;
@@ -1569,6 +1630,26 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
 
             case "clipboard.getHistory":
                 return new { v = 2, t = "clipboard.history", id, d = new { items = _config.Read().Clipboard.Enabled ? _clipboard.GetHistory() : new List<ClipboardItem>() } };
+
+            case "audio.sessions":
+                return new { v = 3, t = "audio.sessions", id, d = new { apps = _audio.GetAppSessions() } };
+
+            case "audio.app":
+            {
+                if (!hasData) return null;
+                var process = ReadString(data, "process");
+                if (string.IsNullOrWhiteSpace(process)) return null;
+                if (data.TryGetProperty("volume", out var volumeElement) && volumeElement.ValueKind == JsonValueKind.Number)
+                {
+                    _audio.SetAppVolume(process, (float)volumeElement.GetDouble());
+                }
+                if (data.TryGetProperty("mute", out var muteElement) &&
+                    muteElement.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                {
+                    _audio.SetAppMute(process, muteElement.ValueKind == JsonValueKind.True);
+                }
+                return null;
+            }
 
             case "action":
             {
@@ -2389,6 +2470,7 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
         if (_app is not null) await _app.StopAsync();
         if (_certificateWatcher is not null) await _certificateWatcher;
         if (_telemetryLoop is not null) await _telemetryLoop;
+        if (_audioSessionsLoop is not null) await _audioSessionsLoop;
     }
     
     public void Dispose()

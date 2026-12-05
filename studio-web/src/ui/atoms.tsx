@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { ICON_BANK } from '../data/iconBank';
 import {
   ArrowsClockwise,
   Camera,
@@ -88,6 +89,12 @@ const icons: Record<string, Icon> = {
   caret: CaretDown,
 };
 
+/**
+ * La biblioteca de botones (design/buttons) vive en public/icons/buttons y se
+ * sirve desde /studio/icons/buttons. Tiene prioridad sobre el vector.
+ */
+const bankIcons = new Set(ICON_BANK);
+
 export function IconGlyph({
   name,
   size = 18,
@@ -98,6 +105,18 @@ export function IconGlyph({
   className?: string;
 }) {
   const key = name.replace(/^lucide:/, '').toLowerCase();
+  if (bankIcons.has(key)) {
+    return (
+      <img
+        src={`/studio/icons/buttons/${key}.png`}
+        alt=""
+        width={size}
+        height={size}
+        className={`shrink-0 object-contain ${className ?? ''}`}
+        style={{ width: size, height: size }}
+      />
+    );
+  }
   const Glyph = icons[key] ?? MusicNote;
   return <Glyph size={size} weight="regular" className={className} />;
 }

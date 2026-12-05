@@ -1,10 +1,13 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { t } from '../lib/i18n';
 import { useStudio } from '../lib/store';
-import type { ActionKind, BoardConfig, ButtonConfig, PageConfig } from '../lib/types';
+import { api } from '../lib/api';
+import type { ActionKind, AppInfo, BoardConfig, ButtonConfig, PageConfig, ProcessInfo } from '../lib/types';
+import { ICON_BANK } from '../data/iconBank';
 import { Button, Field, IconGlyph, Label, NumberInput, Select, TextInput, Toggle } from '../ui/atoms';
 
-const iconChoices = ['power', 'mic', 'lock', 'camera', 'album', 'spotify', 'discord', 'terminal', 'git', 'build', 'paste', 'copy', 'volume', 'settings', 'folder', 'game', 'bolt', 'save'];
+// Toda la biblioteca de design/buttons (160 iconos), en el mismo orden que las planchas.
+const iconChoices = ICON_BANK;
 
 function emptyButton(col: number, row: number): ButtonConfig {
   return {
@@ -426,19 +429,19 @@ export function BoardsSection() {
               )}
 
               <Field label={t('boards.icon')}>
-                <div className="flex flex-wrap gap-1">
+                <div className="flex max-h-44 flex-wrap gap-1 overflow-y-auto pr-1">
                   {iconChoices.map((icon) => (
                     <button
                       key={icon}
                       type="button"
+                      title={icon}
                       onClick={() => patchButton(selectedButton.id, { icon: { kind: 'lucide', value: icon } })}
                       className="rounded-lg border p-1"
                       style={{
                         borderColor: selectedButton.icon.value === icon ? board.accent : 'var(--vd-hairline)',
-                        color: selectedButton.icon.value === icon ? board.accent : 'var(--vd-text-2)',
                       }}
                     >
-                      <IconGlyph name={icon} size={14} />
+                      <IconGlyph name={icon} size={16} />
                     </button>
                   ))}
                 </div>
@@ -505,6 +508,83 @@ export function BoardsSection() {
   );
 }
 
+/** Installed apps, running programs and a native .exe picker for `app-picker`. */
+function AppPicker({ label, value, onChange }: { label: string; value: unknown; onChange: (value: unknown) => void }) {
+  const { toast } = useStudio();
+  const [apps, setApps] = useState<AppInfo[]>([]);
+  const [busy, setBusy] = useState(false);
+  const current = typeof value === 'string' ? value : '';
+
+  useEffect(() => {
+    void api.apps('all').then(setApps).catch(() => setApps([]));
+  }, []);
+
+  const options = useMemo(() => {
+    const list = apps.map((app) => ({ value: app.launch, label: app.name }));
+    if (current && !list.some((option) => option.value === current)) {
+      list.unshift({ value: current, label: current });
+    }
+    return [{ value: '', label: t('common.none') }, ...list];
+  }, [apps, current]);
+
+  const browse = async () => {
+    setBusy(true);
+    try {
+      const result = await api.pickFile('launch');
+      if (result.success && result.path) onChange(result.path);
+      else if (result.error) toast(result.error, 'warn');
+    } catch {
+      toast(t('toast.pickFileFailed'), 'warn');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Field label={label} hint={current ? current : undefined}>
+      <div className="flex gap-2">
+        <Select
+          value={current}
+          onChange={onChange}
+          options={options.length > 1 ? options : [{ value: '', label: t('actionEditor.noProcesses') }]}
+        />
+        <Button onClick={() => void browse()} disabled={busy} title={t('actionEditor.chooseFile')}>
+          …
+        </Button>
+      </div>
+    </Field>
+  );
+}
+
+/** Running processes with a real name, for `process-picker`. */
+function ProcessPicker({ label, value, onChange }: { label: string; value: unknown; onChange: (value: unknown) => void }) {
+  const [processes, setProcesses] = useState<ProcessInfo[]>([]);
+  const current = typeof value === 'string' ? value : '';
+
+  useEffect(() => {
+    void api.processes().then(setProcesses).catch(() => setProcesses([]));
+  }, []);
+
+  const options = useMemo(() => {
+    const list = processes
+      .filter((process) => process.name)
+      .map((process) => ({
+        value: process.name,
+        label: process.title ? `${process.name} — ${process.title}` : process.name,
+      }));
+    if (current && !list.some((option) => option.value === current)) {
+      list.unshift({ value: current, label: current });
+    }
+    return [{ value: '', label: t('common.none') }, ...list];
+  }, [processes, current]);
+
+  return (
+    <Field label={label} hint={t('actionEditor.processPlaceholder')}>
+      <Select value={current} onChange={onChange} options={options} />
+    </Field>
+  );
+}
+
 function ParamField({
   param,
   value,
@@ -541,6 +621,12 @@ function ParamField({
         />
       </Field>
     );
+  }
+  if (param.type === 'app-picker') {
+    return <AppPicker label={label} value={value} onChange={onChange} />;
+  }
+  if (param.type === 'process-picker') {
+    return <ProcessPicker label={label} value={value} onChange={onChange} />;
   }
   if (param.type === 'hotkey') {
     const keys = Array.isArray(value) ? (value as string[]) : [];

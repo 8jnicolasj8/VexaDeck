@@ -238,6 +238,10 @@ valide es la prueba de que la PC conoce la clave (autenticación mutua).
 | C→S | `resync` | `{}` — devuelve un `welcome` completo sin reautenticar |
 | C→S | `view` | `{ "active": true\|false }` — pausa telemetría de esa PC sin dejar de recibir alertas y cambios de perfil |
 | S→C | `action.ok` | `{ pcName }` — la app lo usa en el diálogo de apagado |
+| S→C | `foreground` | `{ process, name, title, boardId }` — ventana en primer plano de la PC; `title` es el título de la ventana |
+| S→C | `audio.sessions` | `{ apps: [{ process, name, title, volume, muted, peak, active }] }` — una fila por proceso con sesión de audio en la salida por defecto; se empuja cada segundo mientras hay un celular conectado |
+| C→S | `audio.sessions` | `{}` — pide el estado del mezclador al instante |
+| C→S | `audio.app` | `{ process, volume?, mute? }` — volumen 0-100 y/o silencio de esa app |
 
 ### Vectores
 

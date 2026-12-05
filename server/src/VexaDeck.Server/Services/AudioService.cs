@@ -176,6 +176,106 @@ internal sealed class AudioService : IDisposable
         }
     }
 
+    public void SetAppMute(string processName, bool muted)
+    {
+        lock (_lock)
+        {
+            try
+            {
+                if (_defaultPlayback is null) return;
+                var sessions = _defaultPlayback.AudioSessionManager.Sessions;
+                for (var i = 0; i < sessions.Count; i++)
+                {
+                    var session = sessions[i];
+                    if (MatchesProcess(session, processName))
+                    {
+                        session.SimpleAudioVolume.Mute = muted;
+                    }
+                }
+            }
+            catch { }
+        }
+    }
+
+    /// <summary>
+    /// Per-application volume sessions, the data EarTrumpet shows: every
+    /// process with a live audio session on the default output, its volume,
+    /// mute flag and peak level (so the phone can tell who is actually sound).
+    /// </summary>
+    public IReadOnlyList<AudioAppSession> GetAppSessions()
+    {
+        var result = new Dictionary<string, AudioAppSession>(StringComparer.OrdinalIgnoreCase);
+        lock (_lock)
+        {
+            try
+            {
+                if (_defaultPlayback is null) return [];
+                var sessions = _defaultPlayback.AudioSessionManager.Sessions;
+                for (var i = 0; i < sessions.Count; i++)
+                {
+                    var session = sessions[i];
+                    try
+                    {
+                        if (session.State == AudioSessionState.AudioSessionStateExpired) continue;
+                        var pid = (int)session.GetProcessID;
+                        if (pid <= 4) continue; // system / idle sessions
+
+                        string process;
+                        string title;
+                        try
+                        {
+                            using var proc = Process.GetProcessById(pid);
+                            process = proc.ProcessName.ToLowerInvariant() + ".exe";
+                            title = proc.MainWindowTitle ?? "";
+                        }
+                        catch { continue; }
+
+                        if (process == "audiodg.exe") continue;
+
+                        var volume = 100;
+                        var muted = false;
+                        var peak = 0;
+                        try { volume = (int)Math.Round(session.SimpleAudioVolume.Volume * 100); } catch { }
+                        try { muted = session.SimpleAudioVolume.Mute; } catch { }
+                        try { peak = (int)Math.Round(session.AudioMeterInformation.MasterPeakValue * 100); } catch { }
+
+                        var entry = new AudioAppSession(
+                            process,
+                            FriendlyName(process),
+                            title,
+                            volume,
+                            muted,
+                            peak,
+                            session.State == AudioSessionState.AudioSessionStateActive);
+
+                        // One row per process; keep the loudest session (browsers
+                        // open one session per tab).
+                        if (result.TryGetValue(process, out var existing) && existing.Peak >= entry.Peak) continue;
+                        result[process] = entry;
+                    }
+                    finally { session.Dispose(); }
+                }
+            }
+            catch (Exception ex)
+            {
+                AppLog.Warn($"Could not read audio sessions: {ex.Message}");
+            }
+        }
+
+        return result.Values
+            .OrderByDescending(item => item.Peak)
+            .ThenByDescending(item => item.Active)
+            .ThenBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+    }
+
+    private static string FriendlyName(string process)
+    {
+        var name = process.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? process[..^4] : process;
+        if (name.Length == 0) return process;
+        return char.ToUpperInvariant(name[0]) + name[1..];
+    }
+
     public bool ToggleAppMute(string processName)
     {
         lock (_lock)
@@ -369,3 +469,12 @@ internal sealed class AudioService : IDisposable
 }
 
 internal sealed record AudioDeviceInfo(string Id, string Name, string Flow, bool IsDefault);
+
+internal sealed record AudioAppSession(
+    string Process,
+    string Name,
+    string Title,
+    int Volume,
+    bool Muted,
+    int Peak,
+    bool Active);

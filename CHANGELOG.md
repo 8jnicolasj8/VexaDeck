@@ -3,6 +3,21 @@
 Todos los cambios notables en este proyecto serán documentados en este archivo.
 El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/) y se adhiere a [Semantic Versioning](https://semver.org/lang/es/).
 
+## [Sin publicar]
+
+### Agregado
+- **Mezclador por aplicación en Android**: el widget Mixer lista cada proceso que tiene una sesión de audio viva en la PC (como EarTrumpet), con volumen, silencio y un punto que se enciende cuando la app realmente suena. El Core lo empuja cada segundo como `audio.sessions` y la app manda `audio.app` con `volume`/`mute`.
+- **App activa real**: el widget muestra el proceso en primer plano y el título de la ventana (`foreground`), además de la botonera activa que ahora sí viaja en `welcome.activeBoardId`.
+- **Biblioteca de 160 iconos de botón**: las planchas de `design/buttons` se cortan con `tools/slice-icon-bank.py` en PNG transparentes (256×256, blanco + alfa para teñirlos) que viven en `design/buttons/icons/`, `studio-web/public/icons/buttons/` y `android/app/src/main/assets/icons/buttons/`. Studio los muestra en el selector de íconos y la app los dibuja en las teclas con prioridad sobre los vectores de respaldo.
+- **Studio: selector de aplicaciones para «Abrir app»**: el parámetro `app-picker` lista las apps instaladas y los procesos en ejecución y agrega un botón para elegir un `.exe`/`.lnk` con el diálogo de Windows; `process-picker` lista los procesos vivos en lugar de pedir el nombre a mano.
+
+### Cambiado
+- **Widget de reproducción**: la carátula se recorta a un cuadrado 1:1 y los controles quedan centrados respecto de la barra de progreso.
+- El fader general del Mixer envía el volumen mientras se arrastra (antes esperaba a soltar el dedo) y acepta un toque para saltar a un valor.
+
+### Corregido
+- **RAM en la barra y en el widget de telemetría**: `ram.used` se mostraba como gigabytes («67GB»); el Core ya enviaba el porcentaje, así que la app ahora lo rotula `%` y deja `ram.used_gb` para los GB reales.
+
 ## [2.0.0] - 2026-12-05
 
 ### Agregado

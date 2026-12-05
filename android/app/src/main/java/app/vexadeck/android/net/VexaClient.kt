@@ -28,6 +28,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -135,6 +136,12 @@ class VexaClient(
 
     private val _clipboard = MutableStateFlow<String?>(null)
     val clipboard: StateFlow<String?> = _clipboard.asStateFlow()
+
+    private val _foreground = MutableStateFlow(app.vexadeck.android.data.ForegroundInfo())
+    val foreground: StateFlow<app.vexadeck.android.data.ForegroundInfo> = _foreground.asStateFlow()
+
+    private val _audioApps = MutableStateFlow<List<app.vexadeck.android.data.AudioApp>>(emptyList())
+    val audioApps: StateFlow<List<app.vexadeck.android.data.AudioApp>> = _audioApps.asStateFlow()
 
     private val _alerts = MutableSharedFlow<AlertEvent>(extraBufferCapacity = 8)
     val alerts = _alerts.asSharedFlow()
@@ -438,7 +445,13 @@ class VexaClient(
                 _welcome.value = welcome
                 welcome.media?.let { _media.value = it }
                 _states.value = welcome.states
+                _foreground.value = app.vexadeck.android.data.ForegroundInfo(
+                    process = welcome.activeProcess,
+                    name = prettyProcess(welcome.activeProcess),
+                    title = welcome.activeProcessTitle,
+                )
                 welcome.clipboard?.let { _clipboard.value = it }
+                requestAudioSessions()
                 _status.value = _status.value.copy(
                     state = LinkState.Connected,
                     hostName = welcome.pcName ?: host?.name ?: _status.value.hostName,
@@ -487,6 +500,36 @@ class VexaClient(
                     activeBoardId = data["boardId"]?.jsonPrimitive?.content,
                     pinned = data["pinned"]?.jsonPrimitive?.content?.toBoolean() ?: false,
                 )
+                val process = data["process"]?.jsonPrimitive?.contentOrNull
+                if (!process.isNullOrBlank()) {
+                    _foreground.value = _foreground.value.copy(
+                        process = process,
+                        name = prettyProcess(process),
+                    )
+                }
+            }
+
+            "foreground" -> {
+                val data = message["d"] as? JsonObject ?: return
+                val process = data["process"]?.jsonPrimitive?.contentOrNull ?: ""
+                _foreground.value = app.vexadeck.android.data.ForegroundInfo(
+                    process = process,
+                    name = data["name"]?.jsonPrimitive?.contentOrNull ?: prettyProcess(process),
+                    title = data["title"]?.jsonPrimitive?.contentOrNull ?: "",
+                )
+                data["boardId"]?.jsonPrimitive?.contentOrNull?.let { boardId ->
+                    _welcome.value = _welcome.value?.copy(activeBoardId = boardId)
+                }
+            }
+
+            "audio.sessions" -> {
+                val data = message["d"] as? JsonObject ?: return
+                val array = data["apps"] as? kotlinx.serialization.json.JsonArray ?: return
+                _audioApps.value = array.mapNotNull { element ->
+                    runCatching {
+                        json.decodeFromJsonElement(app.vexadeck.android.data.AudioApp.serializer(), element)
+                    }.getOrNull()
+                }
             }
 
             "state.update" -> {
@@ -531,6 +574,12 @@ class VexaClient(
                 _messages.tryEmit("Acción enviada a ${name ?: "la PC"}.")
             }
         }
+    }
+
+    private fun prettyProcess(process: String): String {
+        val name = process.removeSuffix(".exe")
+        if (name.isEmpty()) return process
+        return name.replaceFirstChar { it.uppercase() }
     }
 
     private fun startPings() {
@@ -600,6 +649,24 @@ class VexaClient(
         sendRaw("board.pin", buildJsonObject {
             put("boardId", boardId?.let { JsonPrimitive(it) } ?: kotlinx.serialization.json.JsonNull)
         })
+    }
+
+    fun setAppVolume(process: String, volume: Int) {
+        sendRaw("audio.app", buildJsonObject {
+            put("process", process)
+            put("volume", volume)
+        })
+    }
+
+    fun setAppMute(process: String, muted: Boolean) {
+        sendRaw("audio.app", buildJsonObject {
+            put("process", process)
+            put("mute", muted)
+        })
+    }
+
+    fun requestAudioSessions() {
+        sendRaw("audio.sessions", buildJsonObject { })
     }
 
     fun mediaCommand(command: String, value: Double? = null) {
