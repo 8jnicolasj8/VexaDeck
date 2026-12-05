@@ -580,7 +580,7 @@ internal sealed record WidgetInstanceConfig(
 
 internal sealed record HomeConfig(int Cols = 12, int Rows = 6, List<WidgetInstanceConfig>? Widgets = null);
 
-internal sealed record AppBoardRule(List<string> Processes, string BoardId);
+internal sealed record AppBoardRule(List<string> Processes, string BoardId, string? ModeId = null);
 
 /// <summary>Deck binding of a mode: default board plus per-app boards.</summary>
 internal sealed record DeckConfig(string? DefaultBoardId = null, List<AppBoardRule>? AppBoards = null);

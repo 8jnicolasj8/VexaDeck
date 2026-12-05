@@ -79,6 +79,7 @@ export interface HomeConfig {
 export interface AppBoardRule {
   processes: string[];
   boardId: string;
+  modeId?: string | null;
 }
 
 export interface DeckConfig {

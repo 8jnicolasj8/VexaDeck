@@ -101,6 +101,7 @@ data class HomeSpec(
 data class AppBoardRule(
     val processes: List<String> = emptyList(),
     val boardId: String = "",
+    val modeId: String? = null,
 )
 
 @Serializable

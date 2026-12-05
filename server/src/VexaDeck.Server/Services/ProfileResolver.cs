@@ -7,17 +7,46 @@ internal sealed class ProfileResolver
     private readonly object _lock = new();
 
     public event Action<string, string, bool>? ProfileChanged;
+    public event Action<string, string>? ModeChanged;
 
     public string? PinnedProfileId { get; private set; }
     public string ActiveProfileId { get; private set; }
+    public string ActiveModeId { get; private set; }
     public string ActiveProcess { get; private set; } = "";
     public bool IsPinned => PinnedProfileId is not null;
+
+    private string? _manualModeId;
+    private bool _modeAutoSwitched;
 
     public ProfileResolver(ConfigService config, GameDetector? games = null)
     {
         _config = config;
         _games = games ?? new GameDetector();
-        ActiveProfileId = _config.Read().DefaultBoardId;
+        var cfg = _config.Read();
+        ActiveProfileId = cfg.DefaultBoardId;
+        ActiveModeId = cfg.DefaultModeId;
+        _manualModeId = cfg.DefaultModeId;
+    }
+
+    public void SetManualMode(string? modeId)
+    {
+        lock (_lock)
+        {
+            if (string.IsNullOrWhiteSpace(modeId)) return;
+            _manualModeId = modeId;
+            _modeAutoSwitched = false;
+            ActiveModeId = modeId;
+        }
+    }
+
+    private static bool MatchesRuleProcess(string candidate, string normalizedProcess)
+    {
+        var candFile = Path.GetFileName(candidate.Trim()).ToLowerInvariant();
+        if (string.IsNullOrEmpty(candFile)) return false;
+        if (candFile == normalizedProcess) return true;
+        var candBase = Path.GetFileNameWithoutExtension(candFile);
+        var procBase = Path.GetFileNameWithoutExtension(normalizedProcess);
+        return !string.IsNullOrEmpty(candBase) && candBase == procBase;
     }
 
     public string Resolve(string processName, string? fullPath = null)
@@ -34,15 +63,73 @@ internal sealed class ProfileResolver
             }
 
             var cfg = _config.Read();
-            var targetProfile = cfg.Boards.FirstOrDefault(p =>
-                p.Match?.Processes is not null &&
-                p.Match.Processes.Any(m => string.Equals(Path.GetFileName(m), normalizedProcess, StringComparison.OrdinalIgnoreCase))
-            );
+            var currentMode = cfg.Modes.FirstOrDefault(m => m.Id == ActiveModeId)
+                              ?? cfg.Modes.FirstOrDefault(m => m.Id == cfg.DefaultModeId)
+                              ?? cfg.Modes.FirstOrDefault();
 
-            // No explicit match: the Gamer profile catches anything that looks like a game.
-            targetProfile ??= cfg.Boards.FirstOrDefault(p => p.Id == "gamer" && _games.IsGame(normalizedProcess, fullPath));
+            // 1. Check active mode's AppBoards first, then any other mode's AppBoards
+            //    (so rules configured in Studio work regardless of which mode was active).
+            AppBoardRule? matchedRule = currentMode?.Deck?.AppBoards?.FirstOrDefault(r =>
+                r.Processes is not null && r.Processes.Any(p => MatchesRuleProcess(p, normalizedProcess)));
 
-            var nextProfileId = targetProfile?.Id ?? cfg.DefaultBoardId;
+            if (matchedRule is null)
+            {
+                foreach (var mode in cfg.Modes)
+                {
+                    if (mode.Id == currentMode?.Id) continue;
+                    matchedRule = mode.Deck?.AppBoards?.FirstOrDefault(r =>
+                        r.Processes is not null && r.Processes.Any(p => MatchesRuleProcess(p, normalizedProcess)));
+                    if (matchedRule is not null) break;
+                }
+            }
+
+            string? nextModeId = null;
+            if (matchedRule is not null && !string.IsNullOrWhiteSpace(matchedRule.ModeId) &&
+                cfg.Modes.Any(m => m.Id == matchedRule.ModeId))
+            {
+                nextModeId = matchedRule.ModeId;
+                _modeAutoSwitched = true;
+            }
+            else if (_modeAutoSwitched)
+            {
+                // Restore the user's previous manual mode when leaving an app that had a mode override.
+                var restore = _manualModeId ?? cfg.DefaultModeId;
+                if (!string.IsNullOrWhiteSpace(restore) && cfg.Modes.Any(m => m.Id == restore))
+                {
+                    nextModeId = restore;
+                }
+                _modeAutoSwitched = false;
+            }
+
+            if (nextModeId is not null && nextModeId != ActiveModeId)
+            {
+                ActiveModeId = nextModeId;
+                ModeChanged?.Invoke(ActiveModeId, ActiveProcess);
+            }
+
+            string? nextProfileId = null;
+            if (matchedRule is not null && !string.IsNullOrWhiteSpace(matchedRule.BoardId) &&
+                cfg.Boards.Any(b => b.Id == matchedRule.BoardId))
+            {
+                nextProfileId = matchedRule.BoardId;
+            }
+
+            if (nextProfileId is null)
+            {
+                // 2. Fallback to legacy Board.Match.Processes (built-in spotify, gamer, etc.)
+                var targetProfile = cfg.Boards.FirstOrDefault(p =>
+                    p.Match?.Processes is not null &&
+                    p.Match.Processes.Any(m => MatchesRuleProcess(m, normalizedProcess))
+                );
+
+                // 3. No explicit match: the Gamer profile catches anything that looks like a game.
+                targetProfile ??= cfg.Boards.FirstOrDefault(p => p.Id == "gamer" && _games.IsGame(normalizedProcess, fullPath));
+
+                nextProfileId = targetProfile?.Id
+                                ?? currentMode?.Deck?.DefaultBoardId
+                                ?? cfg.DefaultBoardId;
+            }
+
             if (string.IsNullOrEmpty(nextProfileId))
             {
                 nextProfileId = "global";

@@ -139,6 +139,18 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
             Broadcast(boardPayload);
         };
 
+        _profileResolver.ModeChanged += (modeId, process) =>
+        {
+            AppLog.Info($"Modo activo (auto): {modeId} ({process})");
+            var modePayload = JsonSerializer.SerializeToUtf8Bytes(new
+            {
+                v = 3,
+                t = "mode.changed",
+                d = new { modeId, by = "auto", process }
+            });
+            Broadcast(modePayload);
+        };
+
         _foregroundWatcher.ForegroundChanged += (procName, fullPath, title) =>
         {
             _profileResolver.Resolve(procName, fullPath);
@@ -1548,6 +1560,7 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
                 {
                     return new { v = 3, t = "error", id, d = new { code = "mode_not_found", message = "El modo elegido ya no existe." } };
                 }
+                _profileResolver.SetManualMode(modeId);
                 _config.UpdateDevice(session.DeviceId, device => device with { ActiveModeId = modeId });
                 return new { v = 3, t = "mode.changed", id, d = new { modeId, by = "device" } };
             }
