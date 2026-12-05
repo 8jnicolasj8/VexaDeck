@@ -55,6 +55,9 @@ mobile/modules/*/android/build/
 web/dist-native/
 *.keystore
 *.jks
+# La clave de release de Android se versiona a propósito: si cambia la firma,
+# la app nueva no se puede instalar encima de la anterior.
+!android/app/vexadeck-release.keystore
 VEXADECK_v0.3_PROMPT.md
 VEXADECK_LANZAMIENTO_PROMPT.md
 VEXADECK_PENDIENTES_PROMPT.md

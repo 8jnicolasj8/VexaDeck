@@ -19,6 +19,21 @@ android {
         vectorDrawables { useSupportLibrary true }
     }
 
+    signingConfigs {
+        // Clave de release propia y versionada: la de depuración cambia en cada
+        // máquina, y eso hace que la app del CI no pueda instalarse sobre la
+        // local (o al revés) por conflicto de firma.
+        release {
+            storeFile file('vexadeck-release.keystore')
+            storePassword 'vexadeck'
+            keyAlias 'vexadeck'
+            keyPassword 'vexadeck'
+            enableV1Signing true
+            enableV2Signing true
+            enableV3Signing true
+        }
+    }
+
     buildTypes {
         debug {
             minifyEnabled false
@@ -27,9 +42,9 @@ android {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            // Sin keystore propio el APK se firma con la clave de depuración para
-            // que sea instalable. El CI la reemplaza con -Pandroid.injected.signing.*.
-            signingConfig signingConfigs.debug
+            // La clave de release es la misma acá y en el CI (los secretos
+            // `-Pandroid.injected.signing.*` la reemplazan si están definidos).
+            signingConfig signingConfigs.release
         }
     }
 
