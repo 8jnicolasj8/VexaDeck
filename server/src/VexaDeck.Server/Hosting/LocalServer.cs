@@ -610,6 +610,7 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
                 var saved = _config.Read();
                 var safeConfig = saved with { Devices = [] };
                 BroadcastConfig(saved);
+                _profileResolver.Reevaluate();
                 return Results.Json(new { ok = true, warnings = prepared.Warnings, configRevision = saved.Revision });
             }
             catch (Exception ex)
@@ -1302,7 +1303,9 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
         var host = _identity.Ensure();
         var media = _nowPlaying.CurrentState;
         var device = deviceId is null ? null : cfg.Devices.FirstOrDefault(item => item.Id == deviceId);
-        var activeModeId = device?.ActiveModeId;
+        var activeModeId = _profileResolver.IsModeAutoSwitched
+            ? _profileResolver.ActiveModeId
+            : device?.ActiveModeId;
         if (string.IsNullOrWhiteSpace(activeModeId) || cfg.Modes.All(mode => mode.Id != activeModeId))
         {
             activeModeId = cfg.DefaultModeId;

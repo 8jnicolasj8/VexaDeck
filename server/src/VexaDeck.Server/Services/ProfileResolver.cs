@@ -14,9 +14,9 @@ internal sealed class ProfileResolver
     public string ActiveModeId { get; private set; }
     public string ActiveProcess { get; private set; } = "";
     public bool IsPinned => PinnedProfileId is not null;
+    public bool IsModeAutoSwitched { get; private set; }
 
     private string? _manualModeId;
-    private bool _modeAutoSwitched;
 
     public ProfileResolver(ConfigService config, GameDetector? games = null)
     {
@@ -34,8 +34,17 @@ internal sealed class ProfileResolver
         {
             if (string.IsNullOrWhiteSpace(modeId)) return;
             _manualModeId = modeId;
-            _modeAutoSwitched = false;
+            IsModeAutoSwitched = false;
             ActiveModeId = modeId;
+        }
+    }
+
+    public void Reevaluate()
+    {
+        lock (_lock)
+        {
+            var cfg = _config.Read();
+            SyncModeForBoardLocked(cfg, ActiveProfileId);
         }
     }
 
@@ -57,16 +66,16 @@ internal sealed class ProfileResolver
         if (!string.IsNullOrWhiteSpace(board?.ModeId) && cfg.Modes.Any(m => m.Id == board.ModeId))
         {
             nextModeId = board.ModeId;
-            _modeAutoSwitched = true;
+            IsModeAutoSwitched = true;
         }
-        else if (_modeAutoSwitched)
+        else if (IsModeAutoSwitched)
         {
             var restore = _manualModeId ?? cfg.DefaultModeId;
             if (!string.IsNullOrWhiteSpace(restore) && cfg.Modes.Any(m => m.Id == restore))
             {
                 nextModeId = restore;
             }
-            _modeAutoSwitched = false;
+            IsModeAutoSwitched = false;
         }
 
         if (nextModeId is not null && nextModeId != ActiveModeId)

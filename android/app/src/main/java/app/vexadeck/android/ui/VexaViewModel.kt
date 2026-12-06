@@ -13,6 +13,7 @@ import app.vexadeck.android.net.LinkState
 import app.vexadeck.android.net.PairLink
 import app.vexadeck.android.net.VexaClient
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -64,6 +65,10 @@ class VexaViewModel(application: Application) : AndroidViewModel(application) {
                 val now = System.currentTimeMillis()
                 if (now < mutedUntil) return@collect
                 _alerts.value = (_alerts.value + alert).takeLast(20)
+                launch {
+                    delay(5_000L)
+                    dismissAlert(alert)
+                }
             }
         }
         viewModelScope.launch {
