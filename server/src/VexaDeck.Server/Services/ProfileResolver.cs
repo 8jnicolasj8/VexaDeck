@@ -14,9 +14,6 @@ internal sealed class ProfileResolver
     public string ActiveModeId { get; private set; }
     public string ActiveProcess { get; private set; } = "";
     public bool IsPinned => PinnedProfileId is not null;
-    public bool IsModeAutoSwitched { get; private set; }
-
-    private string? _manualModeId;
 
     public ProfileResolver(ConfigService config, GameDetector? games = null)
     {
@@ -24,17 +21,16 @@ internal sealed class ProfileResolver
         _games = games ?? new GameDetector();
         var cfg = _config.Read();
         ActiveProfileId = cfg.DefaultBoardId;
-        ActiveModeId = cfg.DefaultModeId;
-        _manualModeId = cfg.DefaultModeId;
+        ActiveModeId = ModeForBoardLocked(cfg, ActiveProfileId);
     }
 
+    /// <summary>Temporary override from the phone; the next board switch wins again.</summary>
     public void SetManualMode(string? modeId)
     {
         lock (_lock)
         {
             if (string.IsNullOrWhiteSpace(modeId)) return;
-            _manualModeId = modeId;
-            IsModeAutoSwitched = false;
+            if (_config.Read().Modes.All(mode => mode.Id != modeId)) return;
             ActiveModeId = modeId;
         }
     }
@@ -58,31 +54,27 @@ internal sealed class ProfileResolver
         return !string.IsNullOrEmpty(candBase) && candBase == procBase;
     }
 
+    /// <summary>
+    /// The board decides the mode, with no other memory: a board without an
+    /// assigned mode (or one whose mode was deleted) uses the default mode —
+    /// Normal — instead of leaving the phone on whatever was active before.
+    /// </summary>
+    private static string ModeForBoardLocked(AppConfig cfg, string boardId)
+    {
+        var modeId = cfg.Boards.FirstOrDefault(board => board.Id == boardId)?.ModeId;
+        if (!string.IsNullOrWhiteSpace(modeId) && cfg.Modes.Any(mode => mode.Id == modeId)) return modeId;
+        if (!string.IsNullOrWhiteSpace(cfg.DefaultModeId) && cfg.Modes.Any(mode => mode.Id == cfg.DefaultModeId))
+            return cfg.DefaultModeId;
+        return cfg.Modes.FirstOrDefault()?.Id ?? cfg.DefaultModeId;
+    }
+
     private void SyncModeForBoardLocked(AppConfig cfg, string boardId)
     {
-        var board = cfg.Boards.FirstOrDefault(b => b.Id == boardId);
-        string? nextModeId = null;
+        var nextModeId = ModeForBoardLocked(cfg, boardId);
+        if (string.IsNullOrWhiteSpace(nextModeId) || nextModeId == ActiveModeId) return;
 
-        if (!string.IsNullOrWhiteSpace(board?.ModeId) && cfg.Modes.Any(m => m.Id == board.ModeId))
-        {
-            nextModeId = board.ModeId;
-            IsModeAutoSwitched = true;
-        }
-        else if (IsModeAutoSwitched)
-        {
-            var restore = _manualModeId ?? cfg.DefaultModeId;
-            if (!string.IsNullOrWhiteSpace(restore) && cfg.Modes.Any(m => m.Id == restore))
-            {
-                nextModeId = restore;
-            }
-            IsModeAutoSwitched = false;
-        }
-
-        if (nextModeId is not null && nextModeId != ActiveModeId)
-        {
-            ActiveModeId = nextModeId;
-            ModeChanged?.Invoke(ActiveModeId, ActiveProcess);
-        }
+        ActiveModeId = nextModeId;
+        ModeChanged?.Invoke(ActiveModeId, ActiveProcess);
     }
 
     public string Resolve(string processName, string? fullPath = null)

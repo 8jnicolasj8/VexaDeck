@@ -1,5 +1,25 @@
 # Decisiones de implementación
 
+## 2026-12-06 — Mezclador y modo por botonera
+
+### Un solo hilo (MTA) para Core Audio
+El mezclador devolvía cero apps y el log repetía `Interfaz no compatible
+(0x80004002 E_NOINTERFACE)` al leer las sesiones. La causa no era la enumeración
+de dispositivos: el Core arranca con `[STAThread]` y crea `MMDeviceEnumerator` y
+los `MMDevice` ahí, pero el loop del mezclador y los handlers de WebSocket corren
+en el thread pool (MTA); usar esos objetos COM desde otro apartamento falla. En
+vez de crear un enumerador por llamada, todos los objetos de Core Audio viven en
+un único hilo MTA propio de `AudioService` y cada método público encola su trabajo
+ahí (con `GetAppSessions`, `audio.app` y el volumen maestro funcionando otra vez).
+
+### La botonera decide el modo; sin modo asignado es Normal
+El modo ya no depende de lo último que eligió el celular: al cambiar de botonera
+el servidor toma `board.modeId` y, si la botonera no tiene uno (o el modo se
+borró), usa el modo por defecto (Normal). `board.changed` resuelve ese mismo valor
+antes de mandarse, y `welcome` usa el modo del resolver en lugar del
+`activeModeId` guardado por dispositivo, que era el que devolvía un modo viejo
+(por ejemplo Gaming) al reconectar.
+
 ## 2026-12-06 — Pantalla de encendido y arranque con Windows
 
 ### 12 segundos antes de ofrecer el encendido remoto

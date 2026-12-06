@@ -141,8 +141,7 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
                     boardId = profileId,
                     process,
                     pinned,
-                    modeId = _config.Read().Boards.FirstOrDefault(board => board.Id == profileId)?.ModeId
-                             ?? _profileResolver.ActiveModeId
+                    modeId = ModeForBoard(profileId)
                 }
             });
             Broadcast(boardPayload);
@@ -306,6 +305,19 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
         }
 
         return button;
+    }
+
+    /// <summary>
+    /// The mode a board switches to: its own, else the default one (Normal).
+    /// It must match <see cref="ProfileResolver"/>, including for boards that
+    /// have no mode assigned, so the phone never sees the previous mode.
+    /// </summary>
+    private string ModeForBoard(string boardId)
+    {
+        var cfg = _config.Read();
+        var modeId = cfg.Boards.FirstOrDefault(board => board.Id == boardId)?.ModeId;
+        if (!string.IsNullOrWhiteSpace(modeId) && cfg.Modes.Any(mode => mode.Id == modeId)) return modeId;
+        return cfg.DefaultModeId;
     }
 
     private void Broadcast(byte[] payload)
@@ -984,7 +996,8 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
                 if (apps.Count != lastCount)
                 {
                     lastCount = apps.Count;
-                    AppLog.Info($"Mixer: {apps.Count} app(s) con audio");
+                    var names = string.Join(", ", apps.Select(app => $"{app.Process}{(app.Active ? "*" : "")}"));
+                    AppLog.Info($"Mixer: {apps.Count} app(s) con audio: {names}");
                 }
                 var payload = JsonSerializer.Serialize(new
                 {
@@ -1333,10 +1346,9 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
         if (inlineIcons) cfg = InlineIcons(cfg);
         var host = _identity.Ensure();
         var media = _nowPlaying.CurrentState;
-        var device = deviceId is null ? null : cfg.Devices.FirstOrDefault(item => item.Id == deviceId);
-        var activeModeId = _profileResolver.IsModeAutoSwitched
-            ? _profileResolver.ActiveModeId
-            : device?.ActiveModeId;
+        // The resolver owns the mode (board mode, else the default one). Using the
+        // device's stored mode here brought back a stale mode on every reconnect.
+        var activeModeId = _profileResolver.ActiveModeId;
         if (string.IsNullOrWhiteSpace(activeModeId) || cfg.Modes.All(mode => mode.Id != activeModeId))
         {
             activeModeId = cfg.DefaultModeId;

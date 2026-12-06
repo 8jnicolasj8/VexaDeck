@@ -29,6 +29,8 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/
 - **Versión unificada en 2.0.0**: PWA (`web/package.json` y `admin.html` mostraban 1.1.2), app Expo (`mobile/`), `studio-web`, `website` y la barra de Studio decían 1.1.2 / 1.0.0 / v3.0 (era el número de esquema de config).
 - **Modo por botonera en el celular**: `board.changed` ahora viaja con `modeId` (el modo de la botonera o el activo) y la app lo aplica en el acto.
 - **RAM en la barra y en el widget de telemetría**: `ram.used` se mostraba como gigabytes («67GB»); el Core ya enviaba el porcentaje, así que la app ahora lo rotula `%` y deja `ram.used_gb` para los GB reales.
+- **Mezclador vacío en el celular**: las sesiones de audio se leían desde el thread pool sobre objetos COM creados en el hilo STA de la app y Windows devolvía `E_NOINTERFACE` en cada lectura. Ahora `AudioService` es dueño de un hilo MTA propio y todas las llamadas (mezclador, volumen por app, volumen maestro) pasan por ahí; `audio.sessions` llega con una fila por proceso y `peak`/`active` siguen a la app que realmente suena.
+- **Modo por botonera**: al cambiar de botonera el modo lo decide la botonera (`board.modeId`) y, si no tiene uno, cae en el modo Normal por defecto; `board.changed` ya viaja con ese modo resuelto y `welcome` dejó de mandar el `activeModeId` guardado por dispositivo, que devolvía el modo anterior al reconectar.
 
 ## [2.0.0] - 2026-12-05
 
