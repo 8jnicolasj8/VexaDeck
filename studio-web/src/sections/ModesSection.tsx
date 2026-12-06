@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { t } from '../lib/i18n';
 import { useStudio } from '../lib/store';
 import type { ModeConfig } from '../lib/types';
@@ -45,6 +45,14 @@ export function ModesSection() {
   if (!config) return null;
   const mode = config.modes.find((item) => item.id === modeId) ?? config.modes[0];
   const boards = config.boards;
+  const [hex, setHex] = useState(mode?.accent ?? '');
+  useEffect(() => setHex(mode?.accent ?? ''), [mode?.accent]);
+
+  const applyHex = (value: string) => {
+    setHex(value);
+    const candidate = value.trim().startsWith('#') ? value.trim() : `#${value.trim()}`;
+    if (/^#[0-9a-fA-F]{6}$/.test(candidate)) patchMode({ accent: candidate.toUpperCase() });
+  };
 
   const patchMode = (patch: Partial<ModeConfig>) => {
     if (!mode) return;
@@ -185,7 +193,7 @@ export function ModesSection() {
               </Field>
 
               <Field label={t('modes.accent')}>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {accents.map((color) => (
                     <button
                       key={color}
@@ -199,6 +207,24 @@ export function ModesSection() {
                       aria-label={color}
                     />
                   ))}
+                  {/* Selector libre: rueda de color + HEX exacto. */}
+                  <input
+                    type="color"
+                    value={/^#[0-9a-fA-F]{6}$/.test(mode.accent) ? mode.accent : '#FF7A3D'}
+                    onChange={(event) => patchMode({ accent: event.target.value.toUpperCase() })}
+                    className="h-6 w-6 cursor-pointer rounded-full border border-[var(--vd-hairline)] bg-transparent p-0"
+                    aria-label={t('modes.accentCustom')}
+                    title={t('modes.accentCustom')}
+                  />
+                  <input
+                    value={hex}
+                    onChange={(event) => applyHex(event.target.value)}
+                    placeholder="#FF7A3D"
+                    spellCheck={false}
+                    maxLength={7}
+                    className="mono w-[84px] rounded-lg border border-[var(--vd-hairline)] bg-transparent px-2 py-1 text-[11px] uppercase text-[var(--vd-text)] outline-none focus:border-[var(--accent)]"
+                    aria-label={t('modes.accentHex')}
+                  />
                 </div>
               </Field>
 

@@ -134,7 +134,16 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
             {
                 v = 3,
                 t = "board.changed",
-                d = new { boardId = profileId, process, pinned }
+                // The board carries the mode it belongs to, so the phone can
+                // follow the switch even before the periodic welcome arrives.
+                d = new
+                {
+                    boardId = profileId,
+                    process,
+                    pinned,
+                    modeId = _config.Read().Boards.FirstOrDefault(board => board.Id == profileId)?.ModeId
+                             ?? _profileResolver.ActiveModeId
+                }
             });
             Broadcast(boardPayload);
         };
@@ -586,7 +595,7 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
             });
         });
         _app.MapPost("/api/admin/show-window", () => { StudioLauncher.Open(); return Results.Ok(); });
-        _app.MapGet("/api/admin/overview", () => Results.Json(new { config = _config.Read(), ip = GetLanAddress(), ports = new[] { _config.Read().Server.HttpPort, _config.Read().Server.HttpsPort, 47802 }, connectedDevices = _sessions.Count, dataDir = _dataDir, running = true }));
+        _app.MapGet("/api/admin/overview", () => Results.Json(new { config = _config.Read(), ip = GetLanAddress(), ports = new[] { _config.Read().Server.HttpPort, _config.Read().Server.HttpsPort, 47802 }, connectedDevices = _sessions.Count, dataDir = _dataDir, running = true, serverVersion = AppVersion }));
         _app.MapGet("/api/admin/action-schemas", () => Results.Text(_schemas.RawJson, "application/json; charset=utf-8"));
         _app.MapGet("/api/admin/config", () => Results.Json(_config.Read(), ConfigService.JsonOptions));
         _app.MapPost("/api/admin/config", async (HttpContext context) =>
@@ -784,10 +793,25 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
                 fullPath = selectedPath
             });
         });
-        _app.MapGet("/api/admin/config/export", () =>
+        _app.MapGet("/api/admin/config/export", (HttpContext context) =>
         {
             var json = JsonSerializer.Serialize(_config.Read(), ConfigService.JsonOptions);
+            // The Studio saves it as vexadeck-config.json; the header makes the
+            // download keep that name even when opened from the panel.
+            context.Response.Headers.ContentDisposition = "attachment; filename=\"vexadeck-config.json\"";
             return Results.Text(json, "application/json");
+        });
+        _app.MapGet("/api/admin/startup", () => Results.Json(new
+        {
+            enabled = StartupService.IsEnabled(),
+            path = StartupService.ExecutablePath
+        }));
+        _app.MapPost("/api/admin/startup", async (HttpContext context) =>
+        {
+            using var document = await JsonDocument.ParseAsync(context.Request.Body);
+            var enabled = document.RootElement.TryGetProperty("enabled", out var flag) && flag.ValueKind == JsonValueKind.True;
+            var ok = StartupService.SetEnabled(enabled);
+            return Results.Json(new { ok, enabled = StartupService.IsEnabled() });
         });
         _app.MapGet("/api/admin/pairing", () =>
         {
@@ -949,24 +973,31 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
     private async Task RunAudioSessionsLoopAsync(CancellationToken token)
     {
         var last = "";
+        var lastCount = -1;
         while (!token.IsCancellationRequested)
         {
             try
             {
                 await Task.Delay(1000, token);
                 if (_sessions.IsEmpty) continue;
+                var apps = _audio.GetAppSessions();
+                if (apps.Count != lastCount)
+                {
+                    lastCount = apps.Count;
+                    AppLog.Info($"Mixer: {apps.Count} app(s) con audio");
+                }
                 var payload = JsonSerializer.Serialize(new
                 {
                     v = 3,
                     t = "audio.sessions",
-                    d = new { apps = _audio.GetAppSessions() }
+                    d = new { apps }
                 }, ConfigService.JsonOptions);
                 if (payload == last) continue;
                 last = payload;
                 Broadcast(Encoding.UTF8.GetBytes(payload));
             }
             catch (OperationCanceledException) { break; }
-            catch { }
+            catch (Exception ex) { AppLog.Warn($"Mixer: {ex.Message}"); }
         }
     }
 
@@ -1335,6 +1366,8 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
             pcName = host.PcName,
             pcColor = host.PcColor,
             pcIcon = host.PcIcon,
+            // Used by the phone to send a wake-on-LAN packet when this PC is off.
+            mac = NetworkInfo.GetPrimaryMac(),
             configRevision = cfg.Revision,
             protocol = new[] { 1, 2, 3 },
             caps = new[] { "signed-v2", "multi-pc", "ident", "resync", "usb-adb", "wake", "modes", "widgets", "media" }
@@ -1581,7 +1614,8 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
                     {
                         boardId = string.IsNullOrWhiteSpace(boardId) ? _profileResolver.ActiveProfileId : boardId,
                         process = "",
-                        pinned = _profileResolver.IsPinned
+                        pinned = _profileResolver.IsPinned,
+                        modeId = _profileResolver.ActiveModeId
                     }
                 };
             }

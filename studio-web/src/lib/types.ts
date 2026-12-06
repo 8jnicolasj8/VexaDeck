@@ -169,6 +169,7 @@ export interface Overview {
   connectedDevices: number;
   dataDir: string;
   running: boolean;
+  serverVersion: string;
 }
 
 export interface HealthInfo {

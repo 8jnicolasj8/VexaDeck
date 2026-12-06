@@ -1,5 +1,24 @@
 # Decisiones de implementación
 
+## 2026-12-06 — Pantalla de encendido y arranque con Windows
+
+### 12 segundos antes de ofrecer el encendido remoto
+La app sigue reintentando la conexión como siempre; recién a los 12 s sin PC se
+atenúa a negro y aparece un único botón de encendido. Es el tiempo que tarda un
+arranque normal de Windows en levantar el Core, así que un reinicio rápido no
+muestra la pantalla. El botón manda el paquete mágico de wake-on-LAN a la MAC que
+la PC publica en `welcome.mac` y a la dirección de broadcast de la red; no hay
+forma de encender una PC apagada por WiFi 2.4 GHz ajeno a la red ni por USB, y
+eso queda dicho en la propia pantalla cuando falta la MAC.
+
+### Inicio con Windows por clave Run del usuario
+La tarea programada del instalador (`schtasks /sc onlogon`) podía no crearse sin
+administrador y el ícono de la bandeja quedaba invisible. Ahora el instalador
+escribe `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` con
+`VexaDeck.exe --background`, Studio lo puede consultar/cambiar en caliente
+(`GET/POST /api/admin/startup`) y la bandeja se re-registra cuando Explorer
+recrea la barra (`TaskbarCreated`).
+
 ## 2026-12-05 — VexaDeck 2.0.0
 
 ### Versión 2.0.0 en lugar de 1.0.0

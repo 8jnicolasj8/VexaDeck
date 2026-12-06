@@ -20,6 +20,8 @@ internal sealed class NativeTray : IDisposable
     private const int NIM_ADD = 0;
     private const int NIM_MODIFY = 1;
     private const int NIM_DELETE = 2;
+    private const int NIM_SETVERSION = 4;
+    private const int NOTIFYICON_VERSION_4 = 4;
     private const int NIF_MESSAGE = 0x1;
     private const int NIF_ICON = 0x2;
     private const int NIF_TIP = 0x4;
@@ -147,6 +149,13 @@ internal sealed class NativeTray : IDisposable
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr GetModuleHandleW(string? name);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern uint RegisterWindowMessageW(string name);
+
+    // Explorer broadcasts this when the taskbar is (re)created; the icon has to
+    // be added again or it disappears until the app restarts.
+    private static readonly uint TaskbarCreated = RegisterWindowMessageW("TaskbarCreated");
+
     [StructLayout(LayoutKind.Sequential)]
     private struct MSG
     {
@@ -166,6 +175,7 @@ internal sealed class NativeTray : IDisposable
     private readonly Action _exit;
     private IntPtr _hwnd;
     private IntPtr _icon;
+    private bool _iconAdded;
     private NOTIFYICONDATA _data;
     private bool _disposed;
 
@@ -212,8 +222,12 @@ internal sealed class NativeTray : IDisposable
             uTimeoutOrVersion = 4
         };
         Shell_NotifyIconW(NIM_ADD, ref _data);
-        _data.uTimeoutOrVersion = 4;
+        // Version 4 is what modern Windows expects for hover/balloon behaviour;
+        // without it the icon can stay invisible in the overflow area.
+        _data.uTimeoutOrVersion = NOTIFYICON_VERSION_4;
+        Shell_NotifyIconW(NIM_SETVERSION, ref _data);
         Shell_NotifyIconW(NIM_MODIFY, ref _data);
+        _iconAdded = true;
     }
 
     private static IntPtr LoadIconFile()
@@ -267,6 +281,12 @@ internal sealed class NativeTray : IDisposable
             case WM_DESTROY:
                 return IntPtr.Zero;
         }
+        if (msg == TaskbarCreated)
+        {
+            _iconAdded = false;
+            AddIcon();
+            return IntPtr.Zero;
+        }
         return DefWindowProcW(hWnd, msg, wParam, lParam);
     }
 
@@ -307,7 +327,11 @@ internal sealed class NativeTray : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
-        try { Shell_NotifyIconW(NIM_DELETE, ref _data); } catch { }
+        try
+        {
+            if (_iconAdded) Shell_NotifyIconW(NIM_DELETE, ref _data);
+        }
+        catch { }
         if (_hwnd != IntPtr.Zero) DestroyWindow(_hwnd);
         if (_icon != IntPtr.Zero) DestroyIcon(_icon);
     }

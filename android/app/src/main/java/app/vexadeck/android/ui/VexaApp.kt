@@ -274,6 +274,15 @@ fun VexaApp(vm: VexaViewModel) {
                     shape = RoundedCornerShape(12.dp),
                 ) { Text(data.visuals.message, fontSize = 12.sp) }
             }
+
+            // After a while without the PC, the whole UI gives way to a single
+            // power button (and comes back when the connection returns).
+            WakeOverlay(
+                online = status.state == LinkState.Connected,
+                hostName = welcome?.pcName ?: activeHost?.name ?: "la PC",
+                canWake = !(welcome?.mac ?: activeHost?.mac).isNullOrBlank(),
+                onWake = { vm.wakeOnLan() },
+            )
         }
     }
 }

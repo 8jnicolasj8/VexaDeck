@@ -496,9 +496,13 @@ class VexaClient(
 
             "board.changed" -> {
                 val data = message["d"] as? JsonObject ?: return
+                // Each board can carry its own mode: the PC resolves it when the
+                // board switches, so the phone follows without a second round trip.
+                val modeId = data["modeId"]?.jsonPrimitive?.contentOrNull
                 _welcome.value = _welcome.value?.copy(
                     activeBoardId = data["boardId"]?.jsonPrimitive?.content,
                     pinned = data["pinned"]?.jsonPrimitive?.content?.toBoolean() ?: false,
+                    activeModeId = modeId ?: _welcome.value?.activeModeId,
                 )
                 val process = data["process"]?.jsonPrimitive?.contentOrNull
                 if (!process.isNullOrBlank()) {

@@ -11,11 +11,23 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/
 - **Biblioteca de 160 iconos de botón**: las planchas de `design/buttons` se cortan con `tools/slice-icon-bank.py` en PNG transparentes (256×256, blanco + alfa para teñirlos) que viven en `design/buttons/icons/`, `studio-web/public/icons/buttons/` y `android/app/src/main/assets/icons/buttons/`. Studio los muestra en el selector de íconos y la app los dibuja en las teclas con prioridad sobre los vectores de respaldo.
 - **Studio: selector de aplicaciones para «Abrir app»**: el parámetro `app-picker` lista las apps instaladas y los procesos en ejecución y agrega un botón para elegir un `.exe`/`.lnk` con el diálogo de Windows; `process-picker` lista los procesos vivos en lugar de pedir el nombre a mano.
 
+### Agregado
+- **Pantalla de encendido remoto**: si la PC no responde en 12 s, la app se atenúa hasta negro y deja un único botón grande de encendido centrado; manda el paquete mágico (wake-on-LAN) usando la MAC de la PC y sólo vuelve a la pantalla principal, con la animación inversa, cuando la conexión se recupera. El `welcome` ahora incluye `mac`.
+- **Inicio con Windows real**: el instalador escribe la clave `Run` del usuario (`VexaDeck.exe --background`) y Studio suma un interruptor que la consulta y la cambia desde `GET/POST /api/admin/startup`.
+- **Selector de color HEX en Modos**: además de los acentos fijos, la rueda de color nativa y un campo HEX exacto.
+- **Marca en Studio**: la barra lateral usa el logo de `design/brand` (y su versión aparece como `2.0.0`, no el número de esquema de configuración).
+- **Ícono de la app Android**: el adaptativo sale de `design/brand/favicon-source.png` (marca 3×3 sobre fondo obsidiana), generado por `tools/build-brand-assets.py`, en lugar del fondo negro con la V naranja.
+- **Exportar/importar configuración**: exportar descarga `vexadeck-config.json` desde el navegador y el selector de importación sólo acepta `.json`, con confirmación antes de reemplazar.
+
 ### Cambiado
+- **Mezclador**: además del dispositivo de salida predeterminado, se enumeran las sesiones de todos los dispositivos activos (auriculares, HDMI, etc.), así Spotify aparece aunque el audio esté saliendo por otra salida; el Core registra en el log cuántas apps ve.
+- **Bandeja del sistema**: el ícono se vuelve a registrar cuando Explorer recrea la barra (`TaskbarCreated`) y usa la versión 4 de la API de notificación, para que aparezca en los íconos ocultos.
 - **Widget de reproducción**: la carátula se recorta a un cuadrado 1:1 y los controles quedan centrados respecto de la barra de progreso.
 - El fader general del Mixer envía el volumen mientras se arrastra (antes esperaba a soltar el dedo) y acepta un toque para saltar a un valor.
 
 ### Corregido
+- **Versión unificada en 2.0.0**: PWA (`web/package.json` y `admin.html` mostraban 1.1.2), app Expo (`mobile/`), `studio-web`, `website` y la barra de Studio decían 1.1.2 / 1.0.0 / v3.0 (era el número de esquema de config).
+- **Modo por botonera en el celular**: `board.changed` ahora viaja con `modeId` (el modo de la botonera o el activo) y la app lo aplica en el acto.
 - **RAM en la barra y en el widget de telemetría**: `ram.used` se mostraba como gigabytes («67GB»); el Core ya enviaba el porcentaje, así que la app ahora lo rotula `%` y deja `ram.used_gb` para los GB reales.
 
 ## [2.0.0] - 2026-12-05

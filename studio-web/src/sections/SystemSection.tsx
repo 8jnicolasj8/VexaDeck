@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { t } from '../lib/i18n';
 import { useStudio } from '../lib/store';
 import { api } from '../lib/api';
@@ -9,8 +9,36 @@ export function SystemSection() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [mediaSource, setMediaSource] = useState(config?.media.source ?? 'auto');
   const [mediaApp, setMediaApp] = useState('');
+  const [startup, setStartup] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    void api
+      .startup()
+      .then((state) => setStartup(state.enabled))
+      .catch(() => setStartup(null));
+  }, []);
 
   if (!config) return null;
+
+  const toggleStartup = async (enabled: boolean) => {
+    setStartup(enabled);
+    try {
+      const result = await api.setStartup(enabled);
+      setStartup(result.enabled);
+      toast(enabled ? t('system.startupOn') : t('system.startupOff'), result.ok ? 'ok' : 'danger');
+    } catch {
+      setStartup(!enabled);
+      toast(t('system.startupFailed'), 'danger');
+    }
+  };
+
+  const exportConfig = async () => {
+    try {
+      await api.exportConfig();
+    } catch {
+      toast(t('system.exportError'), 'danger');
+    }
+  };
 
   const saveMedia = async (source: string) => {
     setMediaSource(source);
@@ -32,6 +60,7 @@ export function SystemSection() {
   };
 
   const importConfig = async (file: File) => {
+    if (!window.confirm(`${t('system.importTitle')}\n\n${t('system.importBody')}`)) return;
     try {
       const text = await file.text();
       const parsed = JSON.parse(text) as typeof config;
@@ -83,6 +112,33 @@ export function SystemSection() {
             <Button onClick={() => void openFolder('scripts')}>{t('system.openScripts')}</Button>
             <Button onClick={() => void openFolder('icons')}>{t('system.openIcons')}</Button>
           </div>
+          <div className="mt-3 border-t border-[var(--vd-hairline)] pt-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <Label>{t('system.startup')}</Label>
+                <p className="mt-1 text-[11px] text-[var(--vd-muted)]">{t('system.startupBody')}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void toggleStartup(!(startup ?? false))}
+                disabled={startup === null}
+                className="relative h-5 w-9 shrink-0 rounded-full border transition-colors disabled:opacity-40"
+                style={{
+                  background: startup ? 'var(--accent)' : 'var(--vd-surface-3)',
+                  borderColor: startup ? 'var(--accent)' : 'var(--vd-hairline)',
+                }}
+                aria-label={t('system.startup')}
+              >
+                <span
+                  className="absolute top-[2px] h-3.5 w-3.5 rounded-full transition-all"
+                  style={{
+                    left: startup ? 18 : 2,
+                    background: startup ? 'var(--vd-on-accent)' : 'var(--vd-text-2)',
+                  }}
+                />
+              </button>
+            </div>
+          </div>
         </Card>
 
         <Card>
@@ -108,17 +164,12 @@ export function SystemSection() {
             <Label>{t('system.backup')}</Label>
             <p className="mt-1 text-[11px] text-[var(--vd-muted)]">{t('system.backupBody')}</p>
             <div className="mt-2 flex flex-wrap gap-1.5">
-              <a
-                href={api.exportUrl()}
-                className="inline-flex items-center rounded-full border border-[var(--vd-hairline)] px-3 py-1.5 text-xs text-[var(--vd-text-2)] hover:text-[var(--vd-text)]"
-              >
-                {t('system.export')}
-              </a>
+              <Button onClick={() => void exportConfig()}>{t('system.export')}</Button>
               <Button onClick={() => fileRef.current?.click()}>{t('system.import')}</Button>
               <input
                 ref={fileRef}
                 type="file"
-                accept="application/json"
+                accept=".json,application/json"
                 className="hidden"
                 onChange={(event) => {
                   const file = event.target.files?.[0];
@@ -164,7 +215,7 @@ export function SystemSection() {
           <Label>{t('system.about')}</Label>
           <p className="mt-1 text-[11px] text-[var(--vd-text-2)]">{t('system.aboutBody')}</p>
           <div className="mono mt-2 text-[10px] text-[var(--vd-muted)]">
-            {t('system.version')} {config.version}.0 · {overview?.dataDir ? '' : ''}
+            {t('system.version')} {overview?.serverVersion ?? '2.0.0'} · {overview?.dataDir ? '' : ''}
           </div>
           <div className="mt-3 space-y-1 text-[10px] text-[var(--vd-muted)]">
             <div>{t('system.licenseGeist')}</div>

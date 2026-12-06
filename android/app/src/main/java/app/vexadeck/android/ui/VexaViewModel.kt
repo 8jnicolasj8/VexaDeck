@@ -60,6 +60,19 @@ class VexaViewModel(application: Application) : AndroidViewModel(application) {
             activeHost.value = active
             if (active != null) client.connect(active)
         }
+        // The PC MAC arrives with the welcome: keep it so the wake screen can
+        // power the machine on even after a reboot of the phone.
+        viewModelScope.launch {
+            client.welcome.collect { welcome ->
+                val host = activeHost.value ?: return@collect
+                val mac = welcome?.mac ?: return@collect
+                if (host.mac == mac) return@collect
+                val updated = host.copy(mac = mac)
+                store.save(updated)
+                activeHost.value = updated
+                hosts.value = store.hosts()
+            }
+        }
         viewModelScope.launch {
             client.alerts.collect { alert ->
                 val now = System.currentTimeMillis()
@@ -100,6 +113,17 @@ class VexaViewModel(application: Application) : AndroidViewModel(application) {
 
     val online: Boolean
         get() = status.value.state == LinkState.Connected
+
+    /** Sends the wake-on-LAN magic packet to the paired PC. */
+    fun wakeOnLan() {
+        val host = activeHost.value
+        val mac = welcome.value?.mac ?: host?.mac
+        val sent = app.vexadeck.android.net.WakeOnLan.send(mac, host?.addresses ?: emptyList())
+        _toast.tryEmit(
+            if (sent) "Encendiendo ${host?.name ?: "la PC"}…"
+            else "No pude mandar el encendido: falta la MAC o no estás en la misma WiFi."
+        )
+    }
 
     fun pair(link: PairLink, deviceName: String = android.os.Build.MODEL ?: "Android") {
         viewModelScope.launch {

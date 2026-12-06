@@ -55,6 +55,7 @@ export function App() {
     saving,
     toasts,
     dismissToast,
+    overview,
   } = useStudio();
   const [collapsed, setCollapsed] = useState(false);
 
@@ -103,13 +104,17 @@ export function App() {
         style={{ width: collapsed ? 64 : 220, transition: 'width 160ms ease' }}
       >
         <div className="flex items-center gap-2 px-4 py-4">
-          <div className="grid h-7 w-7 place-items-center rounded-lg bg-[var(--accent)] text-[10px] font-bold text-[var(--vd-on-accent)]">
-            V
-          </div>
+          <img
+            src="/studio/brand/logo.png"
+            alt="VexaDeck"
+            width={28}
+            height={28}
+            className="h-7 w-7 shrink-0 object-contain"
+          />
           {!collapsed ? (
             <div className="min-w-0">
               <div className="truncate text-sm font-semibold">{t('app.studio')}</div>
-              <div className="mono text-[9px] text-[var(--vd-muted)]">v{config?.version ?? 3}.0</div>
+              <div className="mono text-[9px] text-[var(--vd-muted)]">v{overview?.serverVersion ?? '2.0.0'}</div>
             </div>
           ) : null}
         </div>

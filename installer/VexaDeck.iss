@@ -36,7 +36,6 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
-Name: "startwithwindows"; Description: "Iniciar con Windows (tarea programada sin UAC)"; GroupDescription: "Opciones de inicio:"
 
 [Files]
 Source: "{#MyPublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -49,12 +48,14 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 [Run]
 Filename: "netsh.exe"; Parameters: "advfirewall firewall add rule name=""VexaDeck"" dir=in action=allow protocol=TCP localport=47800,47801 profile=private program=""{app}\{#MyAppExeName}"""; Flags: runhidden
 Filename: "netsh.exe"; Parameters: "advfirewall firewall add rule name=""VexaDeck mDNS"" dir=in action=allow protocol=UDP localport=5353 profile=private program=""{app}\{#MyAppExeName}"""; Flags: runhidden
-Filename: "schtasks.exe"; Parameters: "/create /tn ""VexaDeck"" /tr ""\""{app}\{#MyAppExeName}\"" --background"" /sc onlogon /rl limited /f"; Flags: runhidden; Tasks: startwithwindows
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall skipifsilent runasoriginaluser
+
+[Registry]
+; Inicio con Windows sin UAC: clave Run del usuario, apuntando al Core en segundo plano.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "VexaDeck"; ValueData: """{app}\{#MyAppExeName}"" --background"; Flags: uninsdeletevalue
 
 [UninstallRun]
 Filename: "taskkill.exe"; Parameters: "/im {#MyAppExeName} /f"; Flags: runhidden; RunOnceId: "KillVexaDeck"
-Filename: "schtasks.exe"; Parameters: "/delete /tn ""VexaDeck"" /f"; Flags: runhidden; RunOnceId: "DeleteVexaDeckTask"
 Filename: "netsh.exe"; Parameters: "advfirewall firewall delete rule name=""VexaDeck"""; Flags: runhidden; RunOnceId: "DeleteVexaDeckFirewall"
 Filename: "netsh.exe"; Parameters: "advfirewall firewall delete rule name=""VexaDeck mDNS"""; Flags: runhidden; RunOnceId: "DeleteVexaDeckMdnsFirewall"
 

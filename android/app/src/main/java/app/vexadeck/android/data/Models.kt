@@ -208,6 +208,8 @@ data class Welcome(
     val pcName: String? = null,
     val pcColor: String? = null,
     val pcIcon: String? = null,
+    /** LAN MAC of the PC, used for wake-on-LAN from the phone. */
+    val mac: String? = null,
     val activeProcess: String = "",
     val activeProcessTitle: String = "",
     val configRevision: Int = 0,

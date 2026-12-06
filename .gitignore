@@ -77,3 +77,6 @@ website/.astro/
 # --- Expo local ---
 .expo/
 **/.expo/
+
+# Gradle caches inside embedded modules
+mobile/modules/**/android/.gradle/

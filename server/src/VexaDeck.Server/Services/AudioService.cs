@@ -229,9 +229,39 @@ internal sealed class AudioService : IDisposable
             try
             {
                 EnsureDefaultPlaybackLocked();
-                if (_defaultPlayback is null) return [];
-                _defaultPlayback.AudioSessionManager.RefreshSessions();
-                var sessions = _defaultPlayback.AudioSessionManager.Sessions;
+                if (_defaultPlayback is not null) CollectAppSessions(_defaultPlayback, result);
+
+                // EarTrumpet lists sessions of every output device, not just the
+                // default one: Spotify may be playing on the headphones while
+                // the default endpoint is the speakers.
+                foreach (var device in _enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active))
+                {
+                    using (device)
+                    {
+                        if (_defaultPlayback is not null && device.ID == _defaultPlayback.ID) continue;
+                        CollectAppSessions(device, result);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                AppLog.Warn($"Could not read audio sessions: {ex.Message}");
+            }
+        }
+
+        return result.Values
+            .OrderByDescending(item => item.Peak)
+            .ThenByDescending(item => item.Active)
+            .ThenBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+    }
+
+    private static void CollectAppSessions(MMDevice device, Dictionary<string, AudioAppSession> result)
+    {
+        try
+        {
+                device.AudioSessionManager.RefreshSessions();
+                var sessions = device.AudioSessionManager.Sessions;
                 for (var i = 0; i < sessions.Count; i++)
                 {
                     var session = sessions[i];
@@ -288,18 +318,8 @@ internal sealed class AudioService : IDisposable
                     }
                     catch { }
                 }
-            }
-            catch (Exception ex)
-            {
-                AppLog.Warn($"Could not read audio sessions: {ex.Message}");
-            }
         }
-
-        return result.Values
-            .OrderByDescending(item => item.Peak)
-            .ThenByDescending(item => item.Active)
-            .ThenBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase)
-            .ToList();
+        catch { }
     }
 
     private static string FriendlyName(string process)

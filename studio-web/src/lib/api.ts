@@ -80,4 +80,24 @@ export const api = {
     }),
   showWindow: () => request<{ ok: boolean }>('/api/admin/show-window', { method: 'POST' }),
   exportUrl: () => '/api/admin/config/export',
+  /** Downloads the configuration as vexadeck-config.json. */
+  exportConfig: async () => {
+    const response = await fetch('/api/admin/config/export');
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'vexadeck-config.json';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  },
+  startup: () => request<{ enabled: boolean; path: string }>('/api/admin/startup'),
+  setStartup: (enabled: boolean) =>
+    request<{ ok: boolean; enabled: boolean }>('/api/admin/startup', {
+      method: 'POST',
+      body: JSON.stringify({ enabled }),
+    }),
 };
