@@ -37,6 +37,13 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
+; Un portable.flag suelto en la carpeta de instalación hace que el Core guarde
+; los datos en {app}\data y muera con UnauthorizedAccessException al arrancar,
+; porque Program Files no es escribible para el usuario.
+[InstallDelete]
+Type: files; Name: "{app}\portable.flag"
+Type: dirifempty; Name: "{app}\data"
+
 [Files]
 Source: "{#MyPublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
