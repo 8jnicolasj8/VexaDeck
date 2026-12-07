@@ -26,6 +26,10 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/
 - El fader general del Mixer envía el volumen mientras se arrastra (antes esperaba a soltar el dedo) y acepta un toque para saltar a un valor.
 
 ### Corregido
+- **Modo automático en el celular**: el APK del release se compiló el 6/12 a las 14:11 y el manejo de `modeId` en `board.changed` entró en el commit siguiente (14:18), así que la app instalada nunca cambiaba de modo al entrar a una app con botonera propia. Se recompila el APK y, además, la app deduce el modo de la botonera (`board.modeId`) o del modo por defecto si el mensaje no lo trae.
+- **Telemetría según el modo real**: el filtro de métricas por dispositivo usaba el `activeModeId` guardado en el dispositivo, que queda viejo tras un cambio automático de botonera; ahora usa el modo del resolver.
+- **Lista de apps en Studio**: el selector cortaba en 120 entradas después de ordenar alfabéticamente, así que no se veían las apps posteriores a la «S» (por ejemplo XAMPP); ahora lista todas las instaladas.
+- **Barra de telemetría de la botonera**: queda centrada horizontalmente en lugar de pegada al borde izquierdo.
 - **Versión unificada en 2.0.0**: PWA (`web/package.json` y `admin.html` mostraban 1.1.2), app Expo (`mobile/`), `studio-web`, `website` y la barra de Studio decían 1.1.2 / 1.0.0 / v3.0 (era el número de esquema de config).
 - **Modo por botonera en el celular**: `board.changed` ahora viaja con `modeId` (el modo de la botonera o el activo) y la app lo aplica en el acto.
 - **RAM en la barra y en el widget de telemetría**: `ram.used` se mostraba como gigabytes («67GB»); el Core ya enviaba el porcentaje, así que la app ahora lo rotula `%` y deja `ram.used_gb` para los GB reales.

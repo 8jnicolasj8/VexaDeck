@@ -192,7 +192,7 @@ export function AppsSection() {
         <Card>
           <Label>{t('apps.installed')}</Label>
           <div className="mt-2 max-h-[260px] space-y-1 overflow-y-auto">
-            {apps.slice(0, 120).map((app) => {
+            {apps.map((app) => {
               const procName = processNameForApp(app);
               const matched = findRule(procName);
               const boardName = matched ? config.boards.find((b) => b.id === matched.boardId)?.name : null;

@@ -1,5 +1,26 @@
 # Decisiones de implementación
 
+## 2026-12-07 — Modo en el celular, catálogo de apps y barra de telemetría
+
+### El APK publicado era anterior al arreglo del modo
+El log del Core mostraba el cambio correcto (`Botonera activa: chrome` seguido de
+`Modo activo (auto): mode_normal`), pero el celular seguía en el modo anterior. El
+motivo no estaba en el servidor: el APK del release se compiló el 6/12 a las 14:11
+y el manejo de `modeId` en `board.changed` se agregó a la app en el commit de las
+14:18, que nunca se empaquetó. Por eso el mixer (servidor) funcionaba y el modo
+(que se aplica en el cliente) no. Se recompila el APK y, para que el modo no
+dependa de un solo campo, la app también lo deduce de `board.modeId` en la
+configuración y, si falta, del modo por defecto. La telemetría del Core se filtra
+ahora por el modo del resolver y no por el `activeModeId` guardado en el
+dispositivo, que quedaba viejo después de un cambio automático.
+
+### El catálogo de apps no tiene tope
+La lista de apps instaladas se ordena alfabéticamente y el panel de Studio
+mostraba sólo las primeras 120 entradas, por eso terminaba en la «S» y XAMPP
+(«X») nunca aparecía. El catálogo ya enumeraba el Menú Inicio completo y
+`shell:AppsFolder`; el recorte era puramente de la vista y se quitó (el contenedor
+ya tiene scroll propio).
+
 ## 2026-12-06 — Mezclador y modo por botonera
 
 ### Un solo hilo (MTA) para Core Audio

@@ -94,9 +94,15 @@ class VexaViewModel(application: Application) : AndroidViewModel(application) {
 
     val activeMode: Mode?
         get() {
-            val welcome = welcome.value ?: return config.modes.firstOrNull()
-            val id = welcome.activeModeId ?: config.defaultModeId
-            return config.modes.firstOrNull { it.id == id } ?: config.modes.firstOrNull()
+            val cfg = config
+            val welcome = welcome.value ?: return cfg.modes.firstOrNull()
+            // The board decides the mode; `activeModeId` is what the PC resolved
+            // for it, and the board's own mode covers Cores that omit the field.
+            val boardModeId = cfg.boards.firstOrNull { it.id == welcome.activeBoardId }?.modeId
+            val id = welcome.activeModeId ?: boardModeId ?: cfg.defaultModeId
+            return cfg.modes.firstOrNull { it.id == id }
+                ?: cfg.modes.firstOrNull { it.id == cfg.defaultModeId }
+                ?: cfg.modes.firstOrNull()
         }
 
     val board: app.vexadeck.android.data.Board?

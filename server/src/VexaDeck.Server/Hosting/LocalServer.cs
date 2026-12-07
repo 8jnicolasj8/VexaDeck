@@ -1044,7 +1044,7 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
                     if (Interlocked.CompareExchange(ref session.Sending, 1, 0) != 0) continue;
                     try
                     {
-                        var filtered = session.IsV2 ? FilterMetrics(metrics, cfg, session.DeviceId) : metrics;
+                        var filtered = session.IsV2 ? FilterMetrics(metrics, cfg, _profileResolver.ActiveModeId) : metrics;
                         var payload = JsonSerializer.Serialize(new
                         {
                             v = session.IsV2 ? 3 : 1,
@@ -1082,10 +1082,11 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
     private static Dictionary<string, object> FilterMetrics(
         Dictionary<string, object> metrics,
         AppConfig config,
-        string deviceId)
+        string? activeModeId)
     {
-        var device = config.Devices.FirstOrDefault(item => item.Id == deviceId);
-        var mode = config.Modes.FirstOrDefault(item => item.Id == device?.ActiveModeId)
+        // The resolver's mode is the one the PC actually switched to; the device
+        // record only remembers manual picks and goes stale after an auto switch.
+        var mode = config.Modes.FirstOrDefault(item => item.Id == activeModeId)
                    ?? config.Modes.FirstOrDefault(item => item.Id == config.DefaultModeId)
                    ?? config.Modes.FirstOrDefault();
         if (mode is null) return metrics;

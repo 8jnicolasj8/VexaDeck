@@ -369,7 +369,7 @@ fun TelemetryStrip(
             .fillMaxWidth()
             .background(VexaColors.Bg.copy(alpha = 0.97f))
             .padding(horizontal = 12.dp, vertical = 3.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         metrics.take(6).forEach { key ->
