@@ -3,6 +3,7 @@ import type {
   AppConfig,
   AppInfo,
   AudioDevice,
+  ContextReport,
   DeviceConfig,
   HealthInfo,
   HostInfo,
@@ -40,6 +41,12 @@ export const api = {
       body: JSON.stringify(config),
     }),
   telemetry: () => request<Record<string, number>>('/api/admin/telemetry'),
+  context: () => request<ContextReport>('/api/admin/context'),
+  setContextTrace: (enabled: boolean) =>
+    request<{ ok: boolean; enabled: boolean; path: string }>('/api/admin/context/trace', {
+      method: 'POST',
+      body: JSON.stringify({ enabled }),
+    }),
   devices: () => request<DeviceConfig[]>('/api/admin/devices'),
   apps: (source: 'all' | 'running' | 'installed' = 'all') =>
     request<AppInfo[]>(`/api/admin/apps?source=${source}`),

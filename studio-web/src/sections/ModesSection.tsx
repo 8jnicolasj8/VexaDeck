@@ -31,7 +31,7 @@ function newMode(name: string, accent: string): ModeConfig {
         },
       ],
     },
-    deck: { defaultBoardId: null, appBoards: [] },
+    deck: { defaultBoardId: null },
     telemetryBar: ['cpu.load', 'cpu.temp', 'gpu.load', 'gpu.temp', 'ram.used', 'ping.app'],
     screen: { oled: false, dimAfterMin: 5 },
   };
@@ -89,6 +89,8 @@ export function ModesSection() {
     update((draft) => ({
       ...draft,
       modes: draft.modes.filter((item) => item.id !== mode.id),
+      // A board cannot point at a mode that no longer exists.
+      boards: draft.boards.map((board) => (board.modeId === mode.id ? { ...board, modeId: null } : board)),
       defaultModeId: draft.defaultModeId === mode.id ? draft.modes.find((item) => item.id !== mode.id)?.id ?? '' : draft.defaultModeId,
     }));
     setMode(config.modes.find((item) => item.id !== mode.id)?.id ?? '');
@@ -165,7 +167,7 @@ export function ModesSection() {
                   </div>
                   <div className="text-[10px] text-[var(--vd-muted)]">
                     {t('modes.widgets', { n: item.home.widgets?.length ?? 0 })} ·{' '}
-                    {t('modes.appBoards', { n: item.deck.appBoards?.length ?? 0 })}
+                    {t('modes.appBoards', { n: config.boards.filter((board) => board.modeId === item.id).length })}
                   </div>
                 </div>
                 <span className="text-[10px] text-[var(--vd-muted)]">{item.telemetryBar.length}/6</span>

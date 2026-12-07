@@ -98,12 +98,12 @@ export function BoardsSection() {
       ...draft,
       boards: draft.boards.filter((item) => item.id !== board.id),
       defaultBoardId: draft.defaultBoardId === board.id ? fallback?.id ?? '' : draft.defaultBoardId,
+      appMap: (draft.appMap ?? []).filter((rule) => rule.boardId !== board.id),
       modes: draft.modes.map((item) => ({
         ...item,
         deck: {
           ...item.deck,
           defaultBoardId: item.deck.defaultBoardId === board.id ? fallback?.id ?? null : item.deck.defaultBoardId,
-          appBoards: (item.deck.appBoards ?? []).filter((rule) => rule.boardId !== board.id),
         },
       })),
     }));

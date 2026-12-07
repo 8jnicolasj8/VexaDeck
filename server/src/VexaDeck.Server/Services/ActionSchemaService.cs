@@ -10,7 +10,7 @@ namespace VexaDeck.Server.Services;
 /// </summary>
 internal sealed class ActionSchemaService
 {
-    public const int CurrentConfigVersion = 3;
+    public const int CurrentConfigVersion = 4;
 
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web);
 

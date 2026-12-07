@@ -233,7 +233,9 @@ valide es la prueba de que la PC conoce la clave (autenticación mutua).
 
 | Dirección | `t` | `d` |
 |---|---|---|
-| S→C | `welcome` | agrega `serverId, pcName, pcColor, pcIcon, configRevision, protocol, caps` |
+| S→C | `welcome` | agrega `serverId, pcName, pcColor, pcIcon, configRevision, protocol, caps` y `context` (ver abajo) |
+| C→S | `hello2` | `d.caps` incluye `"context"` cuando el cliente entiende el mensaje atómico |
+| S→C | `context.changed` | `{ seq, boardId, modeId, process, reason, pinned }` — botonera y modo en **un solo mensaje**; `seq` es monótono por dispositivo y el cliente descarta cualquier `seq` menor o igual al último aplicado |
 | S→C | `config.updated` | agrega `configRevision` |
 | C→S | `resync` | `{}` — devuelve un `welcome` completo sin reautenticar |
 | C→S | `view` | `{ "active": true\|false }` — pausa telemetría de esa PC sin dejar de recibir alertas y cambios de perfil |

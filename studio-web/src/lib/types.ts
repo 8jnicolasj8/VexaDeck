@@ -84,7 +84,27 @@ export interface AppBoardRule {
 
 export interface DeckConfig {
   defaultBoardId?: string | null;
-  appBoards?: AppBoardRule[] | null;
+}
+
+export interface AutoSwitchConfig {
+  enabled: boolean;
+  fallback: 'keepMode' | 'baseMode' | string;
+}
+
+/** One device's context, as decided by the Core. */
+export interface ContextInfo {
+  seq: number;
+  boardId: string;
+  modeId: string;
+  process?: string | null;
+  reason?: string | null;
+  pinned: boolean;
+}
+
+export interface ContextReport {
+  process: string | null;
+  trace: boolean;
+  devices: { deviceId: string; context: ContextInfo | null }[];
 }
 
 export interface ScreenConfig {
@@ -160,6 +180,9 @@ export interface AppConfig {
   alerts: AlertConfig[];
   scripts: ScriptConfig[];
   disabledBoards: string[];
+  /** Global app → board map: one process belongs to one board. */
+  appMap?: AppBoardRule[] | null;
+  autoSwitch?: AutoSwitchConfig;
 }
 
 export interface Overview {

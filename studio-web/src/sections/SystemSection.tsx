@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { t } from '../lib/i18n';
 import { useStudio } from '../lib/store';
 import { api } from '../lib/api';
-import { Button, Card, Field, Label, SectionHeader, Select, TextInput } from '../ui/atoms';
+import { Button, Card, Field, Label, SectionHeader, Select, TextInput, Toggle } from '../ui/atoms';
 
 export function SystemSection() {
   const { config, overview, update, toast, log, online, load } = useStudio();
@@ -10,13 +10,41 @@ export function SystemSection() {
   const [mediaSource, setMediaSource] = useState(config?.media.source ?? 'auto');
   const [mediaApp, setMediaApp] = useState('');
   const [startup, setStartup] = useState<boolean | null>(null);
+  const [trace, setTrace] = useState<boolean | null>(null);
+  const [tracePath, setTracePath] = useState('');
 
   useEffect(() => {
     void api
       .startup()
       .then((state) => setStartup(state.enabled))
       .catch(() => setStartup(null));
+    void api
+      .context()
+      .then((state) => setTrace(state.trace))
+      .catch(() => setTrace(null));
   }, []);
+
+  const toggleTrace = async (enabled: boolean) => {
+    try {
+      const result = await api.setContextTrace(enabled);
+      setTrace(result.enabled);
+      setTracePath(result.path);
+      toast(enabled ? t('system.contextTraceOn') : t('system.contextTraceOff'), 'ok');
+    } catch {
+      toast(t('system.contextTraceError'), 'danger');
+    }
+  };
+
+  const setAutoSwitch = (patch: { enabled?: boolean; fallback?: string }) => {
+    update((draft) => ({
+      ...draft,
+      autoSwitch: {
+        enabled: draft.autoSwitch?.enabled ?? true,
+        fallback: draft.autoSwitch?.fallback ?? 'keepMode',
+        ...patch,
+      },
+    }));
+  };
 
   if (!config) return null;
 
@@ -183,6 +211,39 @@ export function SystemSection() {
       </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
+        <Card>
+          <Label>{t('system.autoSwitch')}</Label>
+          <p className="mt-1 text-[11px] text-[var(--vd-muted)]">{t('system.autoSwitchBody')}</p>
+          <div className="mt-2">
+            <Toggle
+              checked={config.autoSwitch?.enabled ?? true}
+              label={t('system.autoSwitchLabel')}
+              onChange={(value) => setAutoSwitch({ enabled: value })}
+            />
+          </div>
+          <div className="mt-3">
+            <Field label={t('system.autoFallback')} hint={t('system.autoFallbackHint')}>
+              <Select
+                value={config.autoSwitch?.fallback ?? 'keepMode'}
+                onChange={(value) => setAutoSwitch({ fallback: value })}
+                options={[
+                  { value: 'keepMode', label: t('system.fallbackKeep') },
+                  { value: 'baseMode', label: t('system.fallbackBase') },
+                ]}
+              />
+            </Field>
+          </div>
+          <div className="mt-3 border-t border-[var(--vd-hairline)] pt-3">
+            <Toggle
+              checked={trace === true}
+              label={t('system.contextTrace')}
+              onChange={(value) => void toggleTrace(value)}
+            />
+            <p className="mt-1 text-[11px] text-[var(--vd-muted)]">{t('system.contextTraceBody')}</p>
+            {tracePath ? <div className="mono mt-1 text-[10px] text-[var(--vd-muted)]">{tracePath}</div> : null}
+          </div>
+        </Card>
+
         <Card>
           <Label>{t('system.logs')}</Label>
           <div className="mt-2 max-h-[220px] space-y-1 overflow-y-auto">

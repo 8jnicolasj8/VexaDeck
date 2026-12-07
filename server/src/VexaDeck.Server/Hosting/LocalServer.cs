@@ -46,6 +46,8 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
         /// <summary>1 while a telemetry frame is in flight for this client.</summary>
         public int Sending;
         public bool IsV2 { get; init; }
+        /// <summary>True when the client asked for the atomic context message.</summary>
+        public bool ContextCap { get; set; }
         public SignedChannel? Outbound { get; init; }
         public SignedChannel? Inbound { get; init; }
         /// <summary>Serializes sends so signed counters always leave in order.</summary>
@@ -63,9 +65,8 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
     private readonly AudioService _audio;
     private readonly IconService _iconService;
     private readonly AppCatalogService _apps;
-    private readonly GameDetector _gameDetector;
-    private readonly ProfileResolver _profileResolver;
     private readonly ForegroundWatcher _foregroundWatcher;
+    private readonly ContextService _context;
     private readonly ScriptService _scripts;
     private readonly PowerService _power;
     private readonly ClipboardService _clipboard;
@@ -97,9 +98,8 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
         _audio = new AudioService();
         _iconService = new IconService(dataDir);
         _apps = new AppCatalogService();
-        _gameDetector = new GameDetector();
-        _profileResolver = new ProfileResolver(_config, _gameDetector);
         _foregroundWatcher = new ForegroundWatcher();
+        _context = new ContextService(_config);
         _scripts = new ScriptService(dataDir, _config);
         _power = new PowerService();
         _clipboard = new ClipboardService();
@@ -120,69 +120,44 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
             Broadcast(payload);
         };
 
-        _profileResolver.ProfileChanged += (profileId, process, pinned) =>
-        {
-            AppLog.Info($"Botonera activa: {profileId} ({process}, fijada: {pinned})");
-            var payload = JsonSerializer.SerializeToUtf8Bytes(new
-            {
-                v = 1,
-                t = "profile.changed",
-                d = new { profileId, process, pinned }
-            });
-            Broadcast(payload);
-            var boardPayload = JsonSerializer.SerializeToUtf8Bytes(new
-            {
-                v = 3,
-                t = "board.changed",
-                // The board carries the mode it belongs to, so the phone can
-                // follow the switch even before the periodic welcome arrives.
-                d = new
-                {
-                    boardId = profileId,
-                    process,
-                    pinned,
-                    modeId = ModeForBoard(profileId)
-                }
-            });
-            Broadcast(boardPayload);
-        };
+        _context.ContextChanged += OnContextChanged;
 
-        _profileResolver.ModeChanged += (modeId, process) =>
+        _foregroundWatcher.ForegroundChanged += foreground =>
         {
-            AppLog.Info($"Modo activo (auto): {modeId} ({process})");
-            var modePayload = JsonSerializer.SerializeToUtf8Bytes(new
+            ContextTrace.Write($"foreground.raw({foreground.Process}, class={foreground.WindowClass})");
+            if (ContextResolver.IsTransient(foreground.Process, foreground.WindowClass))
             {
-                v = 3,
-                t = "mode.changed",
-                d = new { modeId, by = "auto", process }
-            });
-            Broadcast(modePayload);
-        };
-
-        _foregroundWatcher.ForegroundChanged += (procName, fullPath, title) =>
-        {
-            _profileResolver.Resolve(procName, fullPath);
-            _foregroundTitle = title;
-            if (!string.IsNullOrEmpty(fullPath))
-            {
-                _ = Task.Run(() => _iconService.GetOrExtractIcon(fullPath));
+                ContextTrace.Write($"foreground.ignored({foreground.Process})");
+                return;
             }
 
-            // The phone's "app activa" widget needs the process and the window
-            // caption even when the board does not change.
-            var foregroundPayload = JsonSerializer.SerializeToUtf8Bytes(new
+            _foregroundTitle = foreground.Title;
+            if (!string.IsNullOrEmpty(foreground.FullPath))
             {
-                v = 3,
-                t = "foreground",
-                d = new
+                _ = Task.Run(() => _iconService.GetOrExtractIcon(foreground.FullPath));
+            }
+
+            // One atomic push per device happens inside the context service.
+            _context.OnForeground(foreground.Process, foreground.WindowClass);
+
+            // The "app activa" widget also needs the process and window caption.
+            foreach (var session in _sessions.Values)
+            {
+                var snapshot = _context.SnapshotFor(session.DeviceId);
+                var foregroundPayload = JsonSerializer.Serialize(new
                 {
-                    process = procName,
-                    name = PrettyProcess(procName),
-                    title,
-                    boardId = _profileResolver.ActiveProfileId
-                }
-            }, ConfigService.JsonOptions);
-            Broadcast(foregroundPayload);
+                    v = 3,
+                    t = "foreground",
+                    d = new
+                    {
+                        process = foreground.Process,
+                        name = PrettyProcess(foreground.Process),
+                        title = foreground.Title,
+                        boardId = snapshot?.BoardId ?? ""
+                    }
+                }, ConfigService.JsonOptions);
+                SendSession(session, foregroundPayload);
+            }
         };
 
         _clipboard.ClipboardChanged += (text, ts) =>
@@ -308,17 +283,62 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
     }
 
     /// <summary>
-    /// The mode a board switches to: its own, else the default one (Normal).
-    /// It must match <see cref="ProfileResolver"/>, including for boards that
-    /// have no mode assigned, so the phone never sees the previous mode.
+    /// Pushes the context decided for one device. New clients receive the atomic
+    /// <c>context.changed</c>; the frozen PWA still receives board/mode separately.
     /// </summary>
-    private string ModeForBoard(string boardId)
+    private void OnContextChanged(string deviceId, ContextSnapshot snapshot, ContextSnapshot? previous)
     {
-        var cfg = _config.Read();
-        var modeId = cfg.Boards.FirstOrDefault(board => board.Id == boardId)?.ModeId;
-        if (!string.IsNullOrWhiteSpace(modeId) && cfg.Modes.Any(mode => mode.Id == modeId)) return modeId;
-        return cfg.DefaultModeId;
+        ContextTrace.Write($"resolver.output(device={deviceId}, seq={snapshot.Seq}, board={snapshot.BoardId}, mode={snapshot.ModeId}, reason={snapshot.Reason}, pinned={snapshot.Pinned})");
+        AppLog.Info($"Contexto: {snapshot.BoardId} · {snapshot.ModeId} ({snapshot.Reason}, seq {snapshot.Seq})");
+
+        if (_sessions.TryGetValue(deviceId, out var session))
+        {
+            var payload = session.IsV2 && session.ContextCap
+                ? JsonSerializer.Serialize(new { v = 3, t = "context.changed", d = ContextPayload(snapshot) }, ConfigService.JsonOptions)
+                : JsonSerializer.Serialize(new { v = 1, t = "profile.changed", d = new { profileId = snapshot.BoardId, process = snapshot.Process ?? "", pinned = snapshot.Pinned } }, ConfigService.JsonOptions);
+            SendSession(session, payload);
+            ContextTrace.Write($"send(device={deviceId}, seq={snapshot.Seq})");
+        }
+
+        // Legacy clients (frozen PWA, older APKs) only get the two old messages.
+        foreach (var legacy in _sessions.Values.Where(item => !item.ContextCap))
+        {
+            if (previous is null || previous.BoardId != snapshot.BoardId)
+            {
+                SendSession(legacy, JsonSerializer.Serialize(new
+                {
+                    v = 3,
+                    t = "board.changed",
+                    d = new
+                    {
+                        boardId = snapshot.BoardId,
+                        process = snapshot.Process ?? "",
+                        pinned = snapshot.Pinned,
+                        modeId = snapshot.ModeId
+                    }
+                }, ConfigService.JsonOptions));
+            }
+            if (previous is null || previous.ModeId != snapshot.ModeId)
+            {
+                SendSession(legacy, JsonSerializer.Serialize(new
+                {
+                    v = 3,
+                    t = "mode.changed",
+                    d = new { modeId = snapshot.ModeId, by = snapshot.Reason == ContextResolver.ReasonManual ? "device" : "auto", process = snapshot.Process ?? "" }
+                }, ConfigService.JsonOptions));
+            }
+        }
     }
+
+    private static object ContextPayload(ContextSnapshot snapshot) => new
+    {
+        seq = snapshot.Seq,
+        boardId = snapshot.BoardId,
+        modeId = snapshot.ModeId,
+        process = snapshot.Process,
+        reason = snapshot.Reason,
+        pinned = snapshot.Pinned
+    };
 
     private void Broadcast(byte[] payload)
     {
@@ -631,7 +651,7 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
                 var saved = _config.Read();
                 var safeConfig = saved with { Devices = [] };
                 BroadcastConfig(saved);
-                _profileResolver.Reevaluate();
+                _context.Reevaluate();
                 return Results.Json(new { ok = true, warnings = prepared.Warnings, configRevision = saved.Revision });
             }
             catch (Exception ex)
@@ -648,14 +668,24 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
             foreach (var session in _sessions.Values)
             {
                 _config.UpdateDevice(session.DeviceId, device => device with { ActiveModeId = mode.Id });
+                _context.SetManualMode(session.DeviceId, mode.Id);
             }
-            Broadcast(JsonSerializer.SerializeToUtf8Bytes(new
-            {
-                v = 3,
-                t = "mode.changed",
-                d = new { modeId = mode.Id, by = "studio" }
-            }, ConfigService.JsonOptions));
             return Results.Json(new { ok = true, modeId = mode.Id });
+        });
+        _app.MapGet("/api/admin/context", () => Results.Json(new
+        {
+            process = _context.Process,
+            trace = ContextTrace.Enabled,
+            devices = _context.AttachedDevices.Select(id => new
+            {
+                deviceId = id,
+                context = _context.SnapshotFor(id)
+            })
+        }));
+        _app.MapPost("/api/admin/context/trace", (ContextTraceRequest? request) =>
+        {
+            ContextTrace.Enabled = request?.Enabled ?? !ContextTrace.Enabled;
+            return Results.Json(new { ok = true, enabled = ContextTrace.Enabled, path = Path.Combine(_dataDir, "logs", "context.trace.log") });
         });
         _app.MapPost("/api/admin/alert/test", (AlertTestRequest? request) =>
         {
@@ -1044,7 +1074,8 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
                     if (Interlocked.CompareExchange(ref session.Sending, 1, 0) != 0) continue;
                     try
                     {
-                        var filtered = session.IsV2 ? FilterMetrics(metrics, cfg, _profileResolver.ActiveModeId) : metrics;
+                        var modeId = session.IsV2 ? _context.SnapshotFor(session.DeviceId)?.ModeId ?? cfg.DefaultModeId : cfg.DefaultModeId;
+                        var filtered = session.IsV2 ? FilterMetrics(metrics, cfg, modeId) : metrics;
                         var payload = JsonSerializer.Serialize(new
                         {
                             v = session.IsV2 ? 3 : 1,
@@ -1228,6 +1259,7 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
                     var session = new ClientSession { DeviceId = deviceId, Socket = socket, IsPaused = false };
                     if (_sessions.TryRemove(deviceId, out var previous)) previous.Socket.Abort();
                     _sessions[deviceId] = session;
+                    _context.Attach(deviceId, device.ActiveModeId);
                     _config.TouchDevice(deviceId);
                     response = new { v = 1, t = "welcome", id, d = BuildWelcomePayload(deviceId: deviceId, legacy: true) };
                 }
@@ -1239,13 +1271,13 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
                 {
                     var data = json.RootElement.GetProperty("d");
                     var profileId = data.TryGetProperty("profileId", out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
-                    _profileResolver.PinProfile(profileId);
+                    _context.Pin(deviceId, profileId);
                 }
                 else if (kind == "profile.select" && deviceId is not null)
                 {
                     var data = json.RootElement.GetProperty("d");
                     var profileId = data.TryGetProperty("profileId", out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
-                    _profileResolver.SelectProfile(profileId);
+                    if (!string.IsNullOrWhiteSpace(profileId)) _context.SelectBoard(deviceId, profileId);
                 }
                 else if (kind == "profile.builtIn" && deviceId is not null)
                 {
@@ -1336,7 +1368,10 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
             catch (KeyNotFoundException) { }
         }
         if (deviceId is not null && _sessions.TryGetValue(deviceId, out var current) && ReferenceEquals(current.Socket, socket))
+        {
             _sessions.TryRemove(deviceId, out _);
+            _context.Detach(deviceId);
+        }
     }
 
     private object BuildWelcomePayload(bool inlineIcons = false, string? deviceId = null, bool legacy = false)
@@ -1347,9 +1382,10 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
         if (inlineIcons) cfg = InlineIcons(cfg);
         var host = _identity.Ensure();
         var media = _nowPlaying.CurrentState;
-        // The resolver owns the mode (board mode, else the default one). Using the
-        // device's stored mode here brought back a stale mode on every reconnect.
-        var activeModeId = _profileResolver.ActiveModeId;
+        // The context computed for THIS phone right now, never a stored mode.
+        var snapshot = deviceId is null ? null : _context.SnapshotFor(deviceId);
+        var activeBoardId = snapshot?.BoardId ?? cfg.DefaultBoardId;
+        var activeModeId = snapshot?.ModeId ?? cfg.DefaultModeId;
         if (string.IsNullOrWhiteSpace(activeModeId) || cfg.Modes.All(mode => mode.Id != activeModeId))
         {
             activeModeId = cfg.DefaultModeId;
@@ -1357,12 +1393,13 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
         return new
         {
             config = legacy ? (object)LegacyConfig(cfg with { Devices = [] }) : cfg with { Devices = [] },
-            activeProfileId = _profileResolver.ActiveProfileId,
-            activeBoardId = _profileResolver.ActiveProfileId,
-            activeProcess = _profileResolver.ActiveProcess,
+            activeProfileId = activeBoardId,
+            activeBoardId,
+            activeProcess = snapshot?.Process ?? _context.Process ?? "",
             activeProcessTitle = _foregroundTitle,
             activeModeId,
-            pinned = _profileResolver.IsPinned,
+            context = snapshot is null ? null : ContextPayload(snapshot),
+            pinned = snapshot?.Pinned ?? false,
             states = _audio.GetInitialStates(),
             clipboard = cfg.Clipboard.Enabled ? _clipboard.GetHistory().FirstOrDefault()?.Text : null,
             nowPlaying = new
@@ -1383,7 +1420,7 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
             mac = NetworkInfo.GetPrimaryMac(),
             configRevision = cfg.Revision,
             protocol = new[] { 1, 2, 3 },
-            caps = new[] { "signed-v2", "multi-pc", "ident", "resync", "usb-adb", "wake", "modes", "widgets", "media" }
+            caps = new[] { "signed-v2", "multi-pc", "ident", "resync", "usb-adb", "wake", "modes", "widgets", "media", "context" }
         };
     }
 
@@ -1431,11 +1468,14 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
 
             if (session is null) return;
 
+            if (_sessions.TryRemove(session.DeviceId, out var previousSession)) { try { previousSession.Socket.Abort(); } catch { } }
+            _sessions[session.DeviceId] = session;
+            var storedDevice = _config.FindDeviceById(session.DeviceId);
+            _context.Attach(session.DeviceId, storedDevice?.ActiveModeId);
+
             var welcome = JsonSerializer.Serialize(new { v = 2, t = "welcome", id = (string?)null, d = BuildWelcomePayload(inlineIcons: true, deviceId: session.DeviceId) }, ConfigService.JsonOptions);
             await SendSessionAsync(session, welcome, context.RequestAborted);
             _config.UpdateDevice(session.DeviceId, device => device with { LastSeen = DateTimeOffset.UtcNow, Transport = "lan" });
-            if (_sessions.TryRemove(session.DeviceId, out var previous)) { try { previous.Socket.Abort(); } catch { } }
-            _sessions[session.DeviceId] = session;
 
             while (socket.State == System.Net.WebSockets.WebSocketState.Open && !context.RequestAborted.IsCancellationRequested)
             {
@@ -1483,7 +1523,10 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
         finally
         {
             if (session is not null && _sessions.TryGetValue(session.DeviceId, out var current) && ReferenceEquals(current.Socket, socket))
+            {
                 _sessions.TryRemove(session.DeviceId, out _);
+                _context.Detach(session.DeviceId);
+            }
         }
     }
 
@@ -1540,6 +1583,9 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
         }
         var deviceId = ReadString(data, "deviceId");
         var nonceC = ReadString(data, "nonceC");
+        var caps = data.TryGetProperty("caps", out var capsElement) && capsElement.ValueKind == JsonValueKind.Array
+            ? capsElement.EnumerateArray().Select(item => item.GetString() ?? "").ToList()
+            : [];
         var device = string.IsNullOrWhiteSpace(deviceId) ? null : _config.FindDeviceById(deviceId);
         var keyText = device?.DeviceKeyProtected is null ? null : Dpapi.Unprotect(device.DeviceKeyProtected);
 
@@ -1576,6 +1622,7 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
             DeviceId = device.Id,
             Socket = socket,
             IsV2 = true,
+            ContextCap = caps.Contains("context", StringComparer.OrdinalIgnoreCase),
             Outbound = new SignedChannel(sessionKey, "s2c"),
             Inbound = new SignedChannel(sessionKey, "c2s")
         };
@@ -1609,28 +1656,20 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
                 {
                     return new { v = 3, t = "error", id, d = new { code = "mode_not_found", message = "El modo elegido ya no existe." } };
                 }
-                _profileResolver.SetManualMode(modeId);
+                var snapshot = _context.SetManualMode(session.DeviceId, modeId);
                 _config.UpdateDevice(session.DeviceId, device => device with { ActiveModeId = modeId });
-                return new { v = 3, t = "mode.changed", id, d = new { modeId, by = "device" } };
+                return snapshot is null
+                    ? new { v = 3, t = "error", id, d = new { code = "unknown_device", message = "El dispositivo no está conectado." } }
+                    : new { v = 3, t = "context.changed", id, d = ContextPayload(snapshot) };
             }
 
             case "board.pin":
             {
                 var boardId = hasData ? ReadString(data, "boardId") : null;
-                _profileResolver.PinProfile(string.IsNullOrWhiteSpace(boardId) ? null : boardId);
-                return new
-                {
-                    v = 3,
-                    t = "board.changed",
-                    id,
-                    d = new
-                    {
-                        boardId = string.IsNullOrWhiteSpace(boardId) ? _profileResolver.ActiveProfileId : boardId,
-                        process = "",
-                        pinned = _profileResolver.IsPinned,
-                        modeId = _profileResolver.ActiveModeId
-                    }
-                };
+                var snapshot = _context.Pin(session.DeviceId, string.IsNullOrWhiteSpace(boardId) ? null : boardId);
+                return snapshot is null
+                    ? new { v = 3, t = "error", id, d = new { code = "unknown_board", message = "La botonera elegida ya no existe." } }
+                    : new { v = 3, t = "context.changed", id, d = ContextPayload(snapshot) };
             }
 
             case "media.cmd":
@@ -1654,14 +1693,14 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
             case "profile.pin":
             {
                 var profileId = hasData ? ReadString(data, "profileId") : null;
-                _profileResolver.PinProfile(profileId);
+                _context.Pin(session.DeviceId, profileId);
                 return null;
             }
 
             case "profile.select":
             {
                 var profileId = hasData ? ReadString(data, "profileId") : null;
-                _profileResolver.SelectProfile(profileId);
+                if (!string.IsNullOrWhiteSpace(profileId)) _context.SelectBoard(session.DeviceId, profileId);
                 return null;
             }
 
@@ -1952,6 +1991,12 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
             }).ToList();
 
             profiles.Add(fixedProfile.Profile with { Pages = enrichedPages });
+        }
+
+        // The app map is global and each process may appear only once.
+        foreach (var (code, message, process, boardId) in ContextResolver.Validate(updated))
+        {
+            errors.Add(new { code, message, process, boardId });
         }
 
         return new(updated with { Boards = profiles }, errors, warnings);
@@ -2378,7 +2423,7 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
                         profileId.Equals("auto", StringComparison.OrdinalIgnoreCase))
                     {
                         // "Automático": drop the pin and let the foreground app decide again.
-                        _profileResolver.PinProfile(null);
+                        _context.PinAll(null);
                         break;
                     }
                     if (
@@ -2386,16 +2431,16 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
                     {
                         return "El perfil elegido ya no existe.";
                     }
-                    _profileResolver.SelectProfile(profileId);
+                    _context.SelectBoardForAll(profileId);
                     break;
                 }
 
                 case "profile.next":
-                    _profileResolver.CycleProfile(1);
+                    _context.CycleBoardForAll(1);
                     break;
 
                 case "profile.prev":
-                    _profileResolver.CycleProfile(-1);
+                    _context.CycleBoardForAll(-1);
                     break;
 
                 case "profile.pin":
@@ -2406,7 +2451,7 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
                     {
                         return "El perfil elegido ya no existe.";
                     }
-                    _profileResolver.PinProfile(string.IsNullOrWhiteSpace(profileId) ? null : profileId);
+                    _context.PinAll(string.IsNullOrWhiteSpace(profileId) ? null : profileId);
                     break;
                 }
 
@@ -2572,5 +2617,6 @@ internal sealed record IconRequest(string? Target);
 internal sealed record ModePreviewRequest(string? ModeId);
 internal sealed record AlertTestRequest(string? Severity, string? Text, string? Metric, double? Value);
 internal sealed record MediaSourceRequest(string? Source);
+internal sealed record ContextTraceRequest(bool? Enabled);
 internal sealed record SpotifyClientIdRequest(string? ClientId);
 internal sealed record SpotifyCommandRequest(string? Command);

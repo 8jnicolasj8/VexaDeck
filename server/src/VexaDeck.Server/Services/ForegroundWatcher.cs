@@ -4,9 +4,11 @@ using System.Text;
 
 namespace VexaDeck.Server.Services;
 
+internal sealed record ForegroundInfo(string Process, string FullPath, string Title, string WindowClass);
+
 internal sealed class ForegroundWatcher : IDisposable
 {
-    public event Action<string, string, string>? ForegroundChanged;
+    public event Action<ForegroundInfo>? ForegroundChanged;
 
     private delegate void WinEventDelegate(IntPtr hWinEventHook, uint eventType, IntPtr hwnd, int idObject, int idChild, uint dwEventThread, uint dwmsEventTime);
 
@@ -31,6 +33,9 @@ internal sealed class ForegroundWatcher : IDisposable
     [DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
+
     [DllImport("user32.dll")]
     private static extern bool EnumChildWindows(IntPtr hWndParent, EnumWindowsProc lpEnumFunc, IntPtr lParam);
 
@@ -52,6 +57,7 @@ internal sealed class ForegroundWatcher : IDisposable
     private string _pendingProcessName = "";
     private string _pendingFullPath = "";
     private string _pendingTitle = "";
+    private string _pendingClass = "";
     private readonly object _lock = new();
 
     public ForegroundWatcher()
@@ -95,6 +101,11 @@ internal sealed class ForegroundWatcher : IDisposable
         var titleLength = GetWindowText(hwnd, title, title.Capacity);
         var windowTitle = titleLength > 0 ? title.ToString().Trim() : "";
 
+        // The window class tells the shell's own transient windows (taskbar,
+        // Alt-Tab, Start) apart from a real app switch.
+        var className = new StringBuilder(256);
+        var windowClass = GetClassName(hwnd, className, className.Capacity) > 0 ? className.ToString() : "";
+
         var fullPath = GetProcessImagePath(pid);
         var processName = Path.GetFileName(fullPath).ToLowerInvariant();
 
@@ -120,6 +131,7 @@ internal sealed class ForegroundWatcher : IDisposable
             _pendingProcessName = processName;
             _pendingFullPath = fullPath;
             _pendingTitle = windowTitle;
+            _pendingClass = windowClass;
             // 150 ms debounce
             _debounceTimer.Change(150, Timeout.Infinite);
         }
@@ -130,16 +142,18 @@ internal sealed class ForegroundWatcher : IDisposable
         string process;
         string path;
         string title;
+        string windowClass;
         lock (_lock)
         {
             process = _pendingProcessName;
             path = _pendingFullPath;
             title = _pendingTitle;
+            windowClass = _pendingClass;
             if (string.IsNullOrEmpty(process) || process == _lastProcessName) return;
             _lastProcessName = process;
         }
 
-        ForegroundChanged?.Invoke(process, path, title);
+        ForegroundChanged?.Invoke(new ForegroundInfo(process, path, title, windowClass));
     }
 
     private static uint ResolveUwpChildProcess(IntPtr parentHwnd)

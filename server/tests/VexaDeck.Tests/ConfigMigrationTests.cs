@@ -72,7 +72,7 @@ public sealed class ConfigMigrationTests
             Assert.Equal(LegacyJson, File.ReadAllText(backupPath));
 
             var config = service.Read();
-            Assert.Equal(3, config.Version);
+            Assert.Equal(4, config.Version);
             Assert.Equal("mi-board", config.DefaultBoardId);
             Assert.Contains("spotify", config.DisabledBoards);
             var board = Assert.Single(config.Boards, item => item.Id == "mi-board");

@@ -18,6 +18,7 @@
     { "if": { "required": ["t"], "properties": { "t": { "const": "mode.set" } } }, "then": { "properties": { "d": { "$ref": "#/$defs/ModeSetData" } } } },
     { "if": { "required": ["t"], "properties": { "t": { "const": "mode.changed" } } }, "then": { "properties": { "d": { "$ref": "#/$defs/ModeChangedData" } } } },
     { "if": { "required": ["t"], "properties": { "t": { "const": "board.changed" } } }, "then": { "properties": { "d": { "$ref": "#/$defs/BoardChangedData" } } } },
+    { "if": { "required": ["t"], "properties": { "t": { "const": "context.changed" } } }, "then": { "properties": { "d": { "$ref": "#/$defs/ContextData" } } } },
     { "if": { "required": ["t"], "properties": { "t": { "const": "board.pin" } } }, "then": { "properties": { "d": { "$ref": "#/$defs/BoardPinData" } } } },
     { "if": { "required": ["t"], "properties": { "t": { "const": "media.state" } } }, "then": { "properties": { "d": { "$ref": "#/$defs/MediaState" } } } },
     { "if": { "required": ["t"], "properties": { "t": { "const": "media.cmd" } } }, "then": { "properties": { "d": { "$ref": "#/$defs/MediaCommand" } } } },
@@ -49,7 +50,8 @@
         "pcIcon": { "type": "string" },
         "configRevision": { "type": "integer" },
         "protocol": { "type": "array", "items": { "type": "integer" } },
-        "caps": { "type": "array", "items": { "type": "string" } }
+        "caps": { "type": "array", "items": { "type": "string" } },
+        "context": { "$ref": "#/$defs/ContextData" }
       },
       "additionalProperties": true
     },
@@ -335,6 +337,20 @@
     "BoardPinData": {
       "type": "object",
       "properties": { "boardId": { "type": ["string", "null"] } },
+      "additionalProperties": true
+    },
+    "ContextData": {
+      "type": "object",
+      "description": "Atomic context: board and mode change together. seq is monotonic per device; clients discard seq <= last applied.",
+      "required": ["seq", "boardId", "modeId", "pinned"],
+      "properties": {
+        "seq": { "type": "integer", "minimum": 1 },
+        "boardId": { "type": "string" },
+        "modeId": { "type": "string" },
+        "process": { "type": ["string", "null"] },
+        "reason": { "type": "string", "enum": ["pinned", "app", "default", "manual"] },
+        "pinned": { "type": "boolean" }
+      },
       "additionalProperties": true
     },
     "MediaCommand": {

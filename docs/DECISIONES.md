@@ -1,5 +1,40 @@
 # Decisiones de implementación
 
+## 2026-12-07 — Contexto automático (app → botonera → modo)
+
+### Una sola fuente de verdad y un mensaje atómico
+El contexto se decide en un `ContextResolver` puro y se guarda **por dispositivo** en
+`ContextService`. El celular nunca deduce el contexto ni responde a un cambio con `mode.set`:
+recibe `context.changed { seq, boardId, modeId, ... }` y aplica botonera y modo en una única
+actualización. `seq` es monótono por dispositivo y los frames viejos se descartan. Los clientes
+viejos siguen recibiendo `board.changed`/`mode.changed`, pero derivados del mismo resolver.
+
+### `appMap` global en lugar de `appBoards` por modo
+Una app asignada en un modo no existía para los demás y `board.match` era un segundo camino de
+asignación. La config v4 vuelca ambos a `appMap` y los limpia (con backup y reporte de conflictos).
+Las apps sin asignación usan `autoSwitch.fallback` (`keepMode` por defecto, `baseMode` para volver
+al modo por defecto). El modo de cada tablero sigue mandando: `Board.modeId`.
+
+### El candado manual se libera al cambiar de app
+Un toque de modo en el celular ya no reescribe el modo global: arma un candado por dispositivo con
+la app activa en ese momento. Mientras esa app siga en primer plano se respeta; al cambiar de app
+vuelve a decidir el resolver. El pin de botonera sigue siendo un candado explícito y por dispositivo.
+
+### Transitorios de Windows
+La barra, el escritorio, Alt-Tab, el menú Inicio, la búsqueda y el propio VexaDeck no cambian el
+contexto. Se detectan por proceso y por clase de ventana (`GetClassName`), porque `explorer.exe`
+también es el Explorador de archivos real. El watcher ya resolvía ventanas UWP vía
+`ApplicationFrameHost`.
+
+### Traza opt-in
+`--trace-context` o Studio → Sistema → «Registrar contexto» escriben `logs/context.trace.log`
+(rotación a 2 MB). Es apagada por defecto para no generar I/O permanente.
+
+### Verificación
+24 tests de servidor (resolver, migración, servicio con dos celulares y ráfagas) y 4 de Android
+(reducer). La migración se probó sobre una copia de la config real. La prueba con el APK en un
+teléfono queda pendiente de hardware y está listada en `docs/DIAGNOSTICO-CONTEXTO.md`.
+
 ## 2026-12-07 — Modo en el celular, catálogo de apps y barra de telemetría
 
 ### El APK publicado era anterior al arreglo del modo

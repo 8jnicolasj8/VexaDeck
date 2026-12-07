@@ -63,11 +63,7 @@ internal static class ModeTemplates
     public static List<ModeConfig> BuildSeedModes(AppConfig config)
     {
         var defaultBoard = string.IsNullOrWhiteSpace(config.DefaultBoardId) ? "global" : config.DefaultBoardId;
-        var appBoards = config.Boards
-            .Where(profile => profile.Match?.Processes is { Count: > 0 })
-            .Select(profile => new AppBoardRule(profile.Match!.Processes, profile.Id))
-            .ToList();
-
+        // App → board assignments live in the global AppMap, not inside a mode.
         var creationBoard = config.Boards.FirstOrDefault(profile => profile.Id == "creacion")?.Id ?? defaultBoard;
 
         return
@@ -90,7 +86,7 @@ internal static class ModeTemplates
                     Widget("w_mixer", "mixer", 7, 2, 5, 2, new() { ["channels"] = Array.Empty<string>() }),
                     Widget("w_activeapp", "activeapp", 7, 4, 5, 2, new())
                 ]),
-                Deck: new DeckConfig(defaultBoard, appBoards),
+                Deck: new DeckConfig(defaultBoard),
                 TelemetryBar: ["cpu.load", "cpu.temp", "gpu.load", "gpu.temp", "ram.used", "ping.app"],
                 Screen: new ScreenConfig(false, 5)),
 
@@ -118,7 +114,7 @@ internal static class ModeTemplates
                     Widget("w_activeapp", "activeapp", 6, 3, 3, 3, new()),
                     Widget("w_quickkeys", "quickkeys", 9, 3, 3, 3, new() { ["buttons"] = Array.Empty<string>() })
                 ]),
-                Deck: new DeckConfig(config.Boards.FirstOrDefault(profile => profile.Id == "gamer")?.Id ?? defaultBoard, appBoards),
+                Deck: new DeckConfig(config.Boards.FirstOrDefault(profile => profile.Id == "gamer")?.Id ?? defaultBoard),
                 TelemetryBar: ["gpu.load", "gpu.temp", "cpu.load", "cpu.temp", "ram.used", "ping.app"],
                 Screen: new ScreenConfig(false, 0)),
 
@@ -146,7 +142,7 @@ internal static class ModeTemplates
                     }),
                     Widget("w_activeapp", "activeapp", 9, 3, 3, 3, new())
                 ]),
-                Deck: new DeckConfig(creationBoard, appBoards),
+                Deck: new DeckConfig(creationBoard),
                 TelemetryBar: ["cpu.load", "ram.used", "gpu.load", "ping.app"],
                 Screen: new ScreenConfig(false, 3))
         ];

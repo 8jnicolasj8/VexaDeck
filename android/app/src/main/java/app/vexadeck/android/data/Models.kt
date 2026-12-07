@@ -195,10 +195,25 @@ data class MediaState(
  * The `welcome` payload (and every `config.updated` document) as delivered by
  * the Core. Unknown fields are ignored so the app tolerates newer Cores.
  */
+/**
+ * Atomic context decided by the PC: board and mode always change together.
+ * `seq` is monotonic per device, so a late frame is discarded.
+ */
+@Serializable
+data class ContextState(
+    val seq: Int = 0,
+    val boardId: String = "",
+    val modeId: String = "",
+    val process: String? = null,
+    val reason: String? = null,
+    val pinned: Boolean = false,
+)
+
 @Serializable
 data class Welcome(
     val config: AppConfig = AppConfig(),
     val activeModeId: String? = null,
+    val context: ContextState? = null,
     val activeBoardId: String? = null,
     val pinned: Boolean = false,
     val states: JsonObject = JsonObject(emptyMap()),

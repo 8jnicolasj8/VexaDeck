@@ -25,7 +25,18 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/
 - **Widget de reproducción**: la carátula se recorta a un cuadrado 1:1 y los controles quedan centrados respecto de la barra de progreso.
 - El fader general del Mixer envía el volumen mientras se arrastra (antes esperaba a soltar el dedo) y acepta un toque para saltar a un valor.
 
+### Cambiado
+- **Contexto automático (app → botonera → modo)**: el servidor decide el contexto por dispositivo con un resolver único y lo envía en un solo mensaje `context.changed` (`seq`, `boardId`, `modeId`, `reason`). La app aplica botonera y modo juntos y descarta secuencias viejas; los clientes anteriores siguen recibiendo `board.changed`/`mode.changed`.
+- **Config v4**: las asignaciones app → botonera pasan a un `appMap` global (migración con backup, reporte de conflictos en `MIGRACION-CONFLICTOS.md` y `Board.modeId` deducido cuando es único). Se agrega `autoSwitch { enabled, fallback }`.
+- **Studio → Apps**: tabla global App → botonera → modo con indicador «Contexto actual» y detección de duplicados; **Sistema** suma el interruptor de cambio automático, el fallback y «Registrar contexto».
+- **Traza opcional**: `VexaDeck.exe --trace-context` escribe `logs/context.trace.log` con cada paso del resolver.
+
 ### Corregido
+- **Cambio de modo automático**: `mode.set` desde un celular reescribía el modo global de todas las PCs y el modo guardado en el dispositivo competía con el resolver. Ahora el modo activo, el pin y el candado manual son por dispositivo, y el candado manual se libera cuando cambia la app en primer plano.
+- **Mensajes separados de botonera y modo**: se enviaban `board.changed` y `mode.changed` por separado, lo que permitía ver botonera y modo desfasados. Un solo `context.changed` reemplaza al par para los clientes que declaran `caps: ["context"]`.
+- **Apps asignadas en otro modo**: las reglas vivían dentro de un modo y `board.match` era un segundo camino. Todo pasa a `appMap` global; la config real tenía además `google chrome.exe`, que nunca coincidía con `chrome.exe`.
+- **Cambios de Studio sin efecto inmediato**: guardar la config solo re-sincronizaba el modo de la botonera actual. Ahora se reevalúa la app en primer plano para todos los dispositivos y se empuja el contexto si cambió.
+- **Ventanas transitorias de Windows**: la barra, el escritorio, Alt-Tab, Inicio y la búsqueda ya no cambian la botonera; el propio VexaDeck tampoco.
 - **Modo automático en el celular**: el APK del release se compiló el 6/12 a las 14:11 y el manejo de `modeId` en `board.changed` entró en el commit siguiente (14:18), así que la app instalada nunca cambiaba de modo al entrar a una app con botonera propia. Se recompila el APK y, además, la app deduce el modo de la botonera (`board.modeId`) o del modo por defecto si el mensaje no lo trae.
 - **Telemetría según el modo real**: el filtro de métricas por dispositivo usaba el `activeModeId` guardado en el dispositivo, que queda viejo tras un cambio automático de botonera; ahora usa el modo del resolver.
 - **Lista de apps en Studio**: el selector cortaba en 120 entradas después de ordenar alfabéticamente, así que no se veían las apps posteriores a la «S» (por ejemplo XAMPP); ahora lista todas las instaladas.

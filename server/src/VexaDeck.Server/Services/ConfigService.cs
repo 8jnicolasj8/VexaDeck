@@ -8,8 +8,12 @@ namespace VexaDeck.Server.Services;
 internal sealed class ConfigService
 {
     private readonly string _path;
+    private readonly string _dataDir;
     private readonly ActionSchemaService _schemas;
     private readonly SemaphoreSlim _gate = new(1, 1);
+
+    /// <summary>Assignments discarded by the v4 migration, for the user to review.</summary>
+    public List<string> MigrationConflicts { get; private set; } = [];
     public static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         WriteIndented = true,
@@ -21,6 +25,7 @@ internal sealed class ConfigService
     public ConfigService(string dataDir, ActionSchemaService schemas)
     {
         _schemas = schemas;
+        _dataDir = dataDir;
         _path = Path.Combine(dataDir, "config.json");
         if (!File.Exists(_path))
         {
@@ -34,18 +39,48 @@ internal sealed class ConfigService
             var current = JsonSerializer.Deserialize<AppConfig>(NormalizeLegacyJson(File.ReadAllText(_path)), JsonOptions);
             if (current is not null)
             {
-                var migrated = Migrate(current);
-                var normalized = ModeTemplates.Ensure(WithBuiltIns(migrated));
-                if (!ReferenceEquals(normalized, current))
+                // Migrate first, then seed, so seeded boards and modes also get
+                // converted into the single global app map.
+                var migrated = ConfigMigrator.Migrate(current, _schemas);
+                var seeded = ModeTemplates.Ensure(WithBuiltIns(migrated));
+                var result = ContextMigration.Apply(seeded);
+                if (result.Conflicts.Count > 0) MigrationConflicts = result.Conflicts;
+                if (!ReferenceEquals(result.Config, current))
                 {
-                    Write(normalized);
+                    Write(result.Config);
                 }
+                if (MigrationConflicts.Count > 0) WriteMigrationConflicts();
             }
         }
         catch (JsonException) { }
     }
 
-    public AppConfig Migrate(AppConfig config) => ConfigMigrator.Migrate(config, _schemas);
+    public AppConfig Migrate(AppConfig config)
+    {
+        var migrated = ConfigMigrator.Migrate(config, _schemas);
+        var result = ContextMigration.Apply(migrated);
+        if (result.Conflicts.Count > 0) MigrationConflicts = result.Conflicts;
+        return result.Config;
+    }
+
+    private void WriteMigrationConflicts()
+    {
+        try
+        {
+            var lines = new List<string>
+            {
+                "# Conflictos de migración (app → botonera)",
+                "",
+                "Cada proceso quedó asignado a una sola botonera. Las asignaciones descartadas son estas;",
+                "se pueden corregir en Studio → Apps.",
+                ""
+            };
+            lines.AddRange(MigrationConflicts);
+            File.WriteAllText(Path.Combine(_dataDir, "MIGRACION-CONFLICTOS.md"), string.Join(Environment.NewLine, lines));
+            AppLog.Warn($"Migración de contexto: {MigrationConflicts.Count} conflicto(s), ver MIGRACION-CONFLICTOS.md");
+        }
+        catch { }
+    }
 
     /// <summary>Boards that ship with the app but can be removed by the user.</summary>
     public static readonly string[] OptionalBoardIds = ["spotify", "gamer", "creacion"];
@@ -338,7 +373,14 @@ internal sealed class ConfigService
             }
 
             var normalized = config with { DisabledBoards = disabled.Distinct(StringComparer.Ordinal).ToList() };
-            Write(ModeTemplates.Ensure(WithBuiltIns(normalized)) with { Revision = revision });
+            // A removed board leaves no dangling assignment behind.
+            normalized = normalized with
+            {
+                AppMap = (normalized.AppMap ?? []).Where(rule => normalized.Boards.Any(board => board.Id == rule.BoardId)).ToList()
+            };
+            var migrated = ContextMigration.Apply(ModeTemplates.Ensure(WithBuiltIns(normalized)));
+            if (migrated.Conflicts.Count > 0) MigrationConflicts = migrated.Conflicts;
+            Write(migrated.Config with { Revision = revision });
         }
         finally { _gate.Release(); }
     }
@@ -483,6 +525,18 @@ internal sealed class ConfigService
                     Match: new MatchConfig(["chrome.exe", "msedge.exe", "brave.exe"])
                 )
             ],
+            // The default boards ship with legacy matches; the resolver only
+            // reads appMap, so seed it from those matches right here.
+            AppMap = [
+                new AppBoardRule(["chrome.exe"], "chrome"),
+                new AppBoardRule(["msedge.exe"], "chrome"),
+                new AppBoardRule(["brave.exe"], "chrome"),
+                new AppBoardRule(["code.exe"], "vscode"),
+                new AppBoardRule(["spotify.exe"], "spotify"),
+                new AppBoardRule(["premiere pro.exe"], "creacion"),
+                new AppBoardRule(["resolve.exe"], "creacion"),
+                new AppBoardRule(["obs64.exe"], "creacion")
+            ],
             Telemetry = new TelemetryConfig(
                 new TelemetrySlots(
                     Left: [
@@ -582,6 +636,9 @@ internal sealed record WidgetInstanceConfig(
 internal sealed record HomeConfig(int Cols = 12, int Rows = 6, List<WidgetInstanceConfig>? Widgets = null);
 
 internal sealed record AppBoardRule(List<string> Processes, string BoardId);
+
+/// <summary>keepMode: unmatched apps keep the current mode; baseMode: go back to the default one.</summary>
+internal sealed record AutoSwitchConfig(bool Enabled = true, string Fallback = "keepMode");
 
 /// <summary>Deck binding of a mode: default board plus per-app boards.</summary>
 internal sealed record DeckConfig(string? DefaultBoardId = null, List<AppBoardRule>? AppBoards = null);
@@ -717,6 +774,10 @@ internal sealed record AppConfig
     ));
     public List<AlertConfig> Alerts { get; init; } = [];
     public List<ScriptConfig> Scripts { get; init; } = [];
+    /// <summary>Global app → board map: one process belongs to at most one board.</summary>
+    public List<AppBoardRule>? AppMap { get; init; } = [];
+    /// <summary>Automatic context switching: enabled and what to do for unmatched apps.</summary>
+    public AutoSwitchConfig AutoSwitch { get; init; } = new();
     /// <summary>Ids of the optional built-in profiles the user chose to remove.</summary>
     public List<string> DisabledBoards { get; init; } = [];
 }

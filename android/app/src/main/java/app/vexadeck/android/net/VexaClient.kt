@@ -1,6 +1,7 @@
 package app.vexadeck.android.net
 
 import app.vexadeck.android.data.AlertEvent
+import app.vexadeck.android.data.ContextReducer
 import app.vexadeck.android.data.HostStore
 import app.vexadeck.android.data.KeyVault
 import app.vexadeck.android.data.MediaState
@@ -27,6 +28,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
@@ -155,6 +157,8 @@ class VexaClient(
     private var phase = Phase.Idle
     private var host: PairedHost? = null
     private var nonceC: String = ""
+    /** Last context sequence applied; anything older is stale and ignored. */
+    private var lastContextSeq: Int = -1
     private var deviceKey: ByteArray? = null
     private var sessionKey: ByteArray? = null
     private var reconnectJob: Job? = null
@@ -362,6 +366,7 @@ class VexaClient(
     private suspend fun startHandshake(webSocket: WebSocket) {
         val host = host ?: return
         try {
+            lastContextSeq = -1
             nonceC = V2.randomB64(16)
             deviceKey = KeyVault.unwrap(host.protectedKey)
             phase = Phase.Hello
@@ -374,6 +379,9 @@ class VexaClient(
                         put("nonceC", nonceC)
                         put("deviceName", android.os.Build.MODEL ?: "Android")
                         put("clientVersion", "1.0.0")
+                        put("caps", buildJsonArray {
+                            add(JsonPrimitive("context"))
+                        })
                     })
                 }.toString()
             )
@@ -442,7 +450,13 @@ class VexaClient(
             "welcome" -> {
                 val data = message["d"] as? JsonObject ?: return
                 val welcome = runCatching { json.decodeFromJsonElement(Welcome.serializer(), data) }.getOrNull() ?: return
-                _welcome.value = welcome
+                val context = welcome.context
+                _welcome.value = if (context != null && context.boardId.isNotBlank()) {
+                    lastContextSeq = maxOf(lastContextSeq, context.seq)
+                    welcome.copy(activeBoardId = context.boardId, activeModeId = context.modeId, pinned = context.pinned)
+                } else {
+                    welcome
+                }
                 welcome.media?.let { _media.value = it }
                 _states.value = welcome.states
                 _foreground.value = app.vexadeck.android.data.ForegroundInfo(
@@ -487,6 +501,13 @@ class VexaClient(
                 val data = message["d"] as? JsonObject ?: return
                 runCatching { json.decodeFromJsonElement(MediaState.serializer(), data) }
                     .getOrNull()?.let { _media.value = it }
+            }
+
+            "context.changed" -> {
+                // A single state update: board and mode move together, and a frame
+                // with an old sequence number is dropped instead of reviving it.
+                val data = message["d"] as? JsonObject ?: return
+                applyContext(data)
             }
 
             "mode.changed" -> {
@@ -641,6 +662,12 @@ class VexaClient(
             val current = socket ?: return
             current.send(channel.wrap(message))
         }
+    }
+
+    private fun applyContext(data: JsonObject) {
+        val (seq, welcome) = ContextReducer.apply(_welcome.value, data, lastContextSeq) ?: return
+        lastContextSeq = seq
+        _welcome.value = welcome
     }
 
     fun sendAction(buttonId: String, value: JsonElement? = null) {

@@ -37,6 +37,7 @@ internal static class Program
 
         var dataDir = DataDirectory.Resolve(args);
         Directory.CreateDirectory(dataDir);
+        ContextTrace.Init(dataDir, args.Contains("--trace-context", StringComparer.OrdinalIgnoreCase));
 
         if (args.Contains("--studio", StringComparer.OrdinalIgnoreCase))
         {
