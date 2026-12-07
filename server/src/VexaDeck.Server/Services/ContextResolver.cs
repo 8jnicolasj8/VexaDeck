@@ -16,12 +16,22 @@ internal sealed class DeviceContextState
     public int Seq { get; set; }
     public ResolvedContext? LastSent { get; set; }
     public string? LastProcess { get; set; }
+    public string Corr { get; set; } = "";
 }
 
 /// <summary>The single decision for one device: which board and which mode.</summary>
 internal sealed record ResolvedContext(string BoardId, string ModeId, string? Process, string Reason, bool Pinned);
 
-internal sealed record ContextSnapshot(int Seq, string BoardId, string ModeId, string? Process, string Reason, bool Pinned);
+/// <summary>
+/// One atomic context frame. `Epoch` identifies this Core session: the phone
+/// resets its sequence memory whenever the epoch changes, so a Core restart
+/// cannot make every new context look stale (J10). `Corr` links E1 → E4.
+/// </summary>
+internal sealed record ContextSnapshot(int Seq, string BoardId, string ModeId, string? Process, string Reason, bool Pinned)
+{
+    public string Epoch { get; init; } = "";
+    public string Corr { get; init; } = "";
+}
 
 /// <summary>
 /// Pure context resolver (no I/O): foreground process + device state + config

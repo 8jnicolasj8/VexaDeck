@@ -1,0 +1,13 @@
+{
+  "description": "E4: the phone confirms what it drew, or why it discarded the frame.",
+  "v": 3,
+  "t": "context.ack",
+  "d": {
+    "seq": 42,
+    "epoch": "e1a2b3c4",
+    "applied": true,
+    "boardId": "vscode",
+    "modeId": "mode_creation",
+    "reason": null
+  }
+}

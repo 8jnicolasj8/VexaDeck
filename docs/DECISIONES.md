@@ -240,6 +240,19 @@ control se libera `CoreWebView2` y el entorno nativo se cierra con él; el
 
 ---
 
+## Ronda 2 del contexto (2026-12-07)
+
+- **Un escritor por conexión, no solo un candado**: el contador firmado se asigna dentro del `SendAsync` de un único `RunWriterAsync` alimentado por `OutboundChannel`. Así el orden del cable y el del contador no pueden discrepar aunque la telemetría y el contexto salgan de hilos distintos (J6).
+- **Los mensajes de control nunca se descartan**: `OutboundChannel` limita a uno la telemetría pendiente y encola siempre `welcome`, `context.changed`, `config.updated`, `alert` y `context.ack` (J7).
+- **`epoch` en el contexto**: el `seq` es monótono dentro de una sesión del Core, no entre reinicios. El celular adopta el `epoch` de cada `welcome` y reinicia `lastSeq`; con otro `epoch` acepta un `seq` menor (J10).
+- **El hook tiene hilo y bucle propios** (independiente de la bandeja y de Studio) y **sondeo de respaldo cada 500 ms**; el delegado se deja en una raíz estática (J1–J3). En la versión anterior el hook vivía en el hilo de la bandeja, que sí bombea mensajes: no era la causa del fallo, pero dependía de ese detalle.
+- **`context.ack` después de dibujar**: el servidor deja de adivinar si el celular aplicó el cambio; registra `applied`, el `seq`, el `epoch` y el motivo del descarte en la misma línea de tiempo (`corrId`) que la detección.
+- **El reducer valida ids**: un `boardId`/`modeId` que el celular no conoce se descarta con motivo, se confirma con `applied=false` y se pide `resync` en vez de ignorarlo en silencio (J14).
+- **Vectores compartidos en `protocol/vectors/`**: un solo archivo lo escribe C# y lo parsea Kotlin con el deserializador real, para que un renombre no rompa solo un lado (J11).
+- **El autotest no se marca como validado sin teléfono**: `docs/DIAGNOSTICO-CONTEXTO-R2.md` separa lo probado en esta PC de lo que falta en hardware.
+
+---
+
 ## v0.3.0
 
 - **App Android con Expo + WebView**: se reutiliza el cliente web dentro del APK en lugar de reescribir la UI en React Native. Todo lo nuevo del cliente aparece automáticamente en la app.

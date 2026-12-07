@@ -6,6 +6,11 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/
 ## [Sin publicar]
 
 ### Agregado
+- **Diagnóstico del contexto en vivo (E1→E4)**: cada cambio de ventana lleva un `corrId` que recorre detección, decisión, envío y confirmación. Studio → Sistema muestra la línea de tiempo, el estado del hook y del sondeo, `epoch`, versión y `caps` de cada celular, cola y descartes, y un botón **Simular app** (`POST /api/admin/context/simulate`). El celular muestra lo mismo en Ajustes → Diagnóstico (o 5 toques sobre el chip de la PC).
+- **`context.ack`**: el APK confirma después de dibujar (`applied=true`) o explica el descarte (`seq viejo`, `id desconocido`, `error de parseo`); ante un id desconocido pide `resync` solo.
+- **Autotest en vivo**: `tools/context-selftest.ps1` prueba simulación y detección real (Notepad y Calculadora), imprime PASS/FAIL por etapa y guarda todo en `logs/selftest-<fecha>.txt`.
+
+### Agregado
 - **Mezclador por aplicación en Android**: el widget Mixer lista cada proceso que tiene una sesión de audio viva en la PC (como EarTrumpet), con volumen, silencio y un punto que se enciende cuando la app realmente suena. El Core lo empuja cada segundo como `audio.sessions` y la app manda `audio.app` con `volume`/`mute`.
 - **App activa real**: el widget muestra el proceso en primer plano y el título de la ventana (`foreground`), además de la botonera activa que ahora sí viaja en `welcome.activeBoardId`.
 - **Biblioteca de 160 iconos de botón**: las planchas de `design/buttons` se cortan con `tools/slice-icon-bank.py` en PNG transparentes (256×256, blanco + alfa para teñirlos) que viven en `design/buttons/icons/`, `studio-web/public/icons/buttons/` y `android/app/src/main/assets/icons/buttons/`. Studio los muestra en el selector de íconos y la app los dibuja en las teclas con prioridad sobre los vectores de respaldo.

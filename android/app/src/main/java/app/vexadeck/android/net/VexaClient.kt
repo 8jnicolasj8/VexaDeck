@@ -1,7 +1,9 @@
 package app.vexadeck.android.net
 
+import app.vexadeck.android.BuildConfig
 import app.vexadeck.android.data.AlertEvent
 import app.vexadeck.android.data.ContextReducer
+import app.vexadeck.android.data.ContextResult
 import app.vexadeck.android.data.HostStore
 import app.vexadeck.android.data.KeyVault
 import app.vexadeck.android.data.MediaState
@@ -91,6 +93,22 @@ data class PairLink(
     }
 }
 
+data class ContextDiagMessage(val at: Long, val type: String, val result: String)
+
+/** What the phone actually received and drew; shown in Ajustes → Diagnóstico. */
+data class ContextDiagnostics(
+    val clientVersion: String = "",
+    val serverVersion: String = "",
+    val caps: List<String> = emptyList(),
+    val epoch: String = "",
+    val lastSeq: Int = -1,
+    val lastBoardId: String = "",
+    val lastModeId: String = "",
+    val lastContextAt: Long = 0,
+    val lastAck: String = "",
+    val messages: List<ContextDiagMessage> = emptyList(),
+)
+
 enum class LinkState { Idle, Connecting, Pairing, Authenticating, Connected, Offline, Error }
 
 data class LinkStatus(
@@ -151,6 +169,13 @@ class VexaClient(
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages = _messages.asSharedFlow()
 
+    private val _diagnostics = MutableStateFlow(ContextDiagnostics())
+    val diagnostics: StateFlow<ContextDiagnostics> = _diagnostics.asStateFlow()
+
+    private val clientVersion = BuildConfig.VERSION_NAME
+    private val clientBuild = BuildConfig.VERSION_CODE.toString()
+    private val caps = listOf("context")
+
     private var socket: WebSocket? = null
     private var outbound: SignedChannel? = null
     private var inbound: SignedChannel? = null
@@ -159,6 +184,8 @@ class VexaClient(
     private var nonceC: String = ""
     /** Last context sequence applied; anything older is stale and ignored. */
     private var lastContextSeq: Int = -1
+    /** Core session of the last welcome; a change restarts the sequence (J10). */
+    private var serverEpoch: String = ""
     private var deviceKey: ByteArray? = null
     private var sessionKey: ByteArray? = null
     private var reconnectJob: Job? = null
@@ -179,6 +206,7 @@ class VexaClient(
     private val sendLock = Any()
 
     init {
+        _diagnostics.value = ContextDiagnostics(clientVersion = "$clientVersion ($clientBuild)", caps = caps)
         scope.launch(Dispatchers.IO) {
             for (text in frames) handleFrame(text)
         }
@@ -378,9 +406,10 @@ class VexaClient(
                         put("deviceId", host.deviceId)
                         put("nonceC", nonceC)
                         put("deviceName", android.os.Build.MODEL ?: "Android")
-                        put("clientVersion", "1.0.0")
+                        put("clientVersion", clientVersion)
+                        put("build", clientBuild)
                         put("caps", buildJsonArray {
-                            add(JsonPrimitive("context"))
+                            caps.forEach { add(JsonPrimitive(it)) }
                         })
                     })
                 }.toString()
@@ -446,17 +475,34 @@ class VexaClient(
     }
 
     private fun dispatch(message: JsonObject) {
-        when (message["t"]?.jsonPrimitive?.content) {
+        val type = message["t"]?.jsonPrimitive?.content
+        if (type == null) {
+            recordDiag("?", "error de parseo")
+            return
+        }
+        if (type !in knownTypes) {
+            recordDiag(type, "tipo desconocido")
+            return
+        }
+        when (type) {
             "welcome" -> {
                 val data = message["d"] as? JsonObject ?: return
                 val welcome = runCatching { json.decodeFromJsonElement(Welcome.serializer(), data) }.getOrNull() ?: return
                 val context = welcome.context
+                // A welcome is a fresh session: adopt its epoch and its base
+                // sequence instead of keeping numbers from the old Core (J10).
+                serverEpoch = welcome.epoch.ifBlank { context?.epoch.orEmpty() }
+                lastContextSeq = context?.seq ?: -1
                 _welcome.value = if (context != null && context.boardId.isNotBlank()) {
-                    lastContextSeq = maxOf(lastContextSeq, context.seq)
                     welcome.copy(activeBoardId = context.boardId, activeModeId = context.modeId, pinned = context.pinned)
                 } else {
                     welcome
                 }
+                _diagnostics.value = _diagnostics.value.copy(
+                    serverVersion = welcome.serverVersion,
+                    epoch = serverEpoch,
+                    lastSeq = lastContextSeq,
+                )
                 welcome.media?.let { _media.value = it }
                 _states.value = welcome.states
                 _foreground.value = app.vexadeck.android.data.ForegroundInfo(
@@ -506,7 +552,10 @@ class VexaClient(
             "context.changed" -> {
                 // A single state update: board and mode move together, and a frame
                 // with an old sequence number is dropped instead of reviving it.
-                val data = message["d"] as? JsonObject ?: return
+                val data = message["d"] as? JsonObject ?: run {
+                    recordDiag("context.changed", "error de parseo")
+                    return
+                }
                 applyContext(data)
             }
 
@@ -604,6 +653,12 @@ class VexaClient(
                 _messages.tryEmit("Acción enviada a ${name ?: "la PC"}.")
             }
         }
+        recordDiag(type, "ok")
+    }
+
+    private fun recordDiag(type: String, result: String) {
+        val entry = ContextDiagMessage(System.currentTimeMillis(), type, result)
+        _diagnostics.value = _diagnostics.value.copy(messages = (_diagnostics.value.messages + entry).takeLast(20))
     }
 
     private fun prettyProcess(process: String): String {
@@ -665,9 +720,57 @@ class VexaClient(
     }
 
     private fun applyContext(data: JsonObject) {
-        val (seq, welcome) = ContextReducer.apply(_welcome.value, data, lastContextSeq) ?: return
-        lastContextSeq = seq
-        _welcome.value = welcome
+        when (val result = ContextReducer.apply(_welcome.value, data, lastContextSeq, serverEpoch)) {
+            is ContextResult.Applied -> {
+                lastContextSeq = result.seq
+                if (result.epoch.isNotBlank()) serverEpoch = result.epoch
+                _welcome.value = result.welcome
+                val board = result.welcome.activeBoardId.orEmpty()
+                val mode = result.welcome.activeModeId.orEmpty()
+                _diagnostics.value = _diagnostics.value.copy(
+                    epoch = serverEpoch,
+                    lastSeq = result.seq,
+                    lastBoardId = board,
+                    lastModeId = mode,
+                    lastContextAt = System.currentTimeMillis(),
+                    lastAck = "applied=true · seq ${result.seq}",
+                )
+                recordDiag("context.changed", "ok")
+                sendContextAck(result.seq, serverEpoch, true, board, mode, null)
+            }
+
+            is ContextResult.Discarded -> {
+                _diagnostics.value = _diagnostics.value.copy(
+                    lastAck = "applied=false · ${result.reason}",
+                )
+                recordDiag("context.changed", "descartado: ${result.reason}")
+                val board = data["boardId"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                val mode = data["modeId"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                sendContextAck(result.seq, result.epoch, false, board, mode, result.reason)
+                // A context naming ids this phone does not know is useless until
+                // the config catches up: ask for a full welcome.
+                if (result.reason == ContextReducer.ReasonUnknown) requestResync()
+            }
+        }
+    }
+
+    private fun sendContextAck(seq: Int, epoch: String, applied: Boolean, boardId: String, modeId: String, reason: String?) {
+        sendRaw("context.ack", buildJsonObject {
+            put("seq", seq)
+            put("epoch", epoch)
+            put("applied", applied)
+            put("boardId", boardId)
+            put("modeId", modeId)
+            if (reason != null) put("reason", reason)
+        })
+    }
+
+    private companion object {
+        val knownTypes = setOf(
+            "welcome", "config.updated", "telemetry", "media.state", "context.changed",
+            "mode.changed", "board.changed", "foreground", "audio.sessions", "state.update",
+            "clipboard.changed", "clipboard.history", "alert", "error", "pong", "action.ok",
+        )
     }
 
     fun sendAction(buttonId: String, value: JsonElement? = null) {

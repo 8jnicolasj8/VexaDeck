@@ -55,9 +55,11 @@ internal sealed class SignedChannel(byte[] sessionKey, string direction)
     private int _send;
     private int _receive;
 
-    public string Wrap(string payload)
+    /// <summary>@return the envelope; <paramref name="counter"/> is the `n` written to the wire.</summary>
+    public string Wrap(string payload) => Wrap(payload, out _);
+
+    public string Wrap(string payload, out int counter)
     {
-        int counter;
         string mac;
         lock (_sendLock)
         {

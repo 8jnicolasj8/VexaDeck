@@ -42,16 +42,25 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
     {
         public required string DeviceId { get; init; }
         public required System.Net.WebSockets.WebSocket Socket { get; init; }
+        /// <summary>Short id of this connection, printed in the trace (J8).</summary>
+        public string ConnId { get; init; } = Guid.NewGuid().ToString("N")[..4];
         public bool IsPaused { get; set; }
-        /// <summary>1 while a telemetry frame is in flight for this client.</summary>
-        public int Sending;
         public bool IsV2 { get; init; }
         /// <summary>True when the client asked for the atomic context message.</summary>
         public bool ContextCap { get; set; }
+        public string ClientVersion { get; init; } = "";
+        public List<string> Caps { get; init; } = [];
         public SignedChannel? Outbound { get; init; }
         public SignedChannel? Inbound { get; init; }
         /// <summary>Serializes sends so signed counters always leave in order.</summary>
         public SemaphoreSlim SendGate { get; } = new(1, 1);
+        /// <summary>Single writer queue: control frames are never dropped (J6/J7).</summary>
+        public OutboundChannel Outbox { get; } = new();
+        public Task? Writer { get; set; }
+        /// <summary>Last E4 confirmation the phone sent.</summary>
+        public ContextAck? LastAck { get; set; }
+        /// <summary>Corr of the last context frame, so its ack closes the same timeline.</summary>
+        public string LastContextCorr { get; set; } = "";
     }
 
     private readonly string _dataDir;
@@ -124,10 +133,9 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
 
         _foregroundWatcher.ForegroundChanged += foreground =>
         {
-            ContextTrace.Write($"foreground.raw({foreground.Process}, class={foreground.WindowClass})");
             if (ContextResolver.IsTransient(foreground.Process, foreground.WindowClass))
             {
-                ContextTrace.Write($"foreground.ignored({foreground.Process})");
+                ContextTrace.Write(foreground.Corr, "E1 normalized", $"process={foreground.Process} ignored=true");
                 return;
             }
 
@@ -138,7 +146,7 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
             }
 
             // One atomic push per device happens inside the context service.
-            _context.OnForeground(foreground.Process, foreground.WindowClass);
+            _context.OnForeground(foreground.Process, foreground.WindowClass, foreground.Corr);
 
             // The "app activa" widget also needs the process and window caption.
             foreach (var session in _sessions.Values)
@@ -288,16 +296,21 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
     /// </summary>
     private void OnContextChanged(string deviceId, ContextSnapshot snapshot, ContextSnapshot? previous)
     {
-        ContextTrace.Write($"resolver.output(device={deviceId}, seq={snapshot.Seq}, board={snapshot.BoardId}, mode={snapshot.ModeId}, reason={snapshot.Reason}, pinned={snapshot.Pinned})");
+        ContextTrace.Write(snapshot.Corr, "E2 resolved", $"device={deviceId} board={snapshot.BoardId} mode={snapshot.ModeId} reason={snapshot.Reason} seq={snapshot.Seq} epoch={snapshot.Epoch}");
         AppLog.Info($"Contexto: {snapshot.BoardId} · {snapshot.ModeId} ({snapshot.Reason}, seq {snapshot.Seq})");
 
         if (_sessions.TryGetValue(deviceId, out var session))
         {
-            var payload = session.IsV2 && session.ContextCap
-                ? JsonSerializer.Serialize(new { v = 3, t = "context.changed", d = ContextPayload(snapshot) }, ConfigService.JsonOptions)
-                : JsonSerializer.Serialize(new { v = 1, t = "profile.changed", d = new { profileId = snapshot.BoardId, process = snapshot.Process ?? "", pinned = snapshot.Pinned } }, ConfigService.JsonOptions);
-            SendSession(session, payload);
-            ContextTrace.Write($"send(device={deviceId}, seq={snapshot.Seq})");
+            if (session.IsV2 && session.ContextCap)
+            {
+                session.LastContextCorr = snapshot.Corr;
+                SendSession(session, ContextProtocol.ContextChanged(snapshot), OutboundKind.Control, "context.changed", snapshot.Corr);
+            }
+            else
+            {
+                var payload = JsonSerializer.Serialize(new { v = 1, t = "profile.changed", d = new { profileId = snapshot.BoardId, process = snapshot.Process ?? "", pinned = snapshot.Pinned } }, ConfigService.JsonOptions);
+                SendSession(session, payload, OutboundKind.Control, "profile.changed", snapshot.Corr);
+            }
         }
 
         // Legacy clients (frozen PWA, older APKs) only get the two old messages.
@@ -316,7 +329,7 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
                         pinned = snapshot.Pinned,
                         modeId = snapshot.ModeId
                     }
-                }, ConfigService.JsonOptions));
+                }, ConfigService.JsonOptions), OutboundKind.Control, "board.changed", snapshot.Corr);
             }
             if (previous is null || previous.ModeId != snapshot.ModeId)
             {
@@ -325,20 +338,12 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
                     v = 3,
                     t = "mode.changed",
                     d = new { modeId = snapshot.ModeId, by = snapshot.Reason == ContextResolver.ReasonManual ? "device" : "auto", process = snapshot.Process ?? "" }
-                }, ConfigService.JsonOptions));
+                }, ConfigService.JsonOptions), OutboundKind.Control, "mode.changed", snapshot.Corr);
             }
         }
     }
 
-    private static object ContextPayload(ContextSnapshot snapshot) => new
-    {
-        seq = snapshot.Seq,
-        boardId = snapshot.BoardId,
-        modeId = snapshot.ModeId,
-        process = snapshot.Process,
-        reason = snapshot.Reason,
-        pinned = snapshot.Pinned
-    };
+    private static object ContextPayload(ContextSnapshot snapshot) => ContextProtocol.Payload(snapshot);
 
     private void Broadcast(byte[] payload)
     {
@@ -360,8 +365,66 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
         }
     }
 
-    /// <summary>v1 sessions receive raw JSON; v2 sessions receive a signed envelope.</summary>
-    private static void SendSession(ClientSession session, string json) => _ = SendSessionAsync(session, json, CancellationToken.None);
+    /// <summary>
+    /// v2 sessions enqueue on their single writer, so the signed counter is
+    /// assigned exactly where the frame is written. v1 sessions still receive
+    /// raw JSON directly.
+    /// </summary>
+    private static void SendSession(ClientSession session, string json, OutboundKind kind = OutboundKind.Control, string tag = "control", string corr = "")
+    {
+        if (!session.IsV2)
+        {
+            _ = SendSessionAsync(session, json, CancellationToken.None);
+            return;
+        }
+
+        var frame = new OutboundFrame(json, kind, tag, corr, session.DeviceId);
+        if (!session.Outbox.Enqueue(frame))
+        {
+            if (corr.Length > 0)
+                ContextTrace.Write(corr, "E3 dropped", $"device={session.DeviceId} conn={session.ConnId} tag={tag} reason=telemetry-in-flight");
+            return;
+        }
+        if (kind == OutboundKind.Control && corr.Length > 0)
+            ContextTrace.Write(corr, "E3 enqueued", $"device={session.DeviceId} conn={session.ConnId} tag={tag} queue={session.Outbox.Depth}");
+    }
+
+    /// <summary>The only place a v2 session writes to its socket.</summary>
+    private static async Task RunWriterAsync(ClientSession session, CancellationToken token)
+    {
+        try
+        {
+            await foreach (var frame in session.Outbox.ReadAllAsync(token))
+            {
+                if (session.Socket.State != System.Net.WebSockets.WebSocketState.Open) break;
+
+                string payload;
+                var counter = 0;
+                if (session.Outbound is null)
+                {
+                    payload = frame.Json;
+                }
+                else
+                {
+                    payload = session.Outbound.Wrap(frame.Json, out counter);
+                }
+
+                try
+                {
+                    await session.Socket.SendAsync(Encoding.UTF8.GetBytes(payload), System.Net.WebSockets.WebSocketMessageType.Text, true, token);
+                }
+                catch { break; }
+
+                session.Outbox.MarkSent(frame);
+                if (frame.Corr.Length > 0)
+                {
+                    ContextTrace.Write(frame.Corr, "E3 sent", $"device={session.DeviceId} conn={session.ConnId} n={counter} tag={frame.Tag} queue={session.Outbox.Depth}");
+                }
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch { }
+    }
 
     private static async Task SendSessionAsync(ClientSession session, string json, CancellationToken token)
     {
@@ -676,12 +739,37 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
         {
             process = _context.Process,
             trace = ContextTrace.Enabled,
+            epoch = _context.Epoch,
+            watcher = WatcherReport(),
             devices = _context.AttachedDevices.Select(id => new
             {
                 deviceId = id,
                 context = _context.SnapshotFor(id)
             })
         }));
+        // E1 → E4 in live form: the panel reads this every couple of seconds.
+        _app.MapGet("/api/admin/context/live", () => Results.Json(new
+        {
+            process = _context.Process,
+            trace = ContextTrace.Enabled,
+            tracePath = Path.Combine(_dataDir, "logs", "context.trace.log"),
+            epoch = _context.Epoch,
+            serverVersion = AppVersion,
+            watcher = WatcherReport(),
+            devices = DevicesReport(),
+            events = ContextTrace.Recent(30)
+        }));
+        // Injects a process as if E1 had seen it: separates detection from delivery.
+        _app.MapPost("/api/admin/context/simulate", (SimulateContextRequest? request) =>
+        {
+            if (string.IsNullOrWhiteSpace(request?.Process))
+                return Results.BadRequest(new { code = "process_required", message = "Indicá un proceso, por ejemplo code.exe." });
+            var process = ContextResolver.Normalize(request.Process);
+            var corr = ContextTrace.NextCorr();
+            ContextTrace.Write(corr, "E1 hook.event", $"exe={process} source=simulated");
+            _context.OnForeground(process, null, corr);
+            return Results.Json(new { ok = true, process, epoch = _context.Epoch, devices = DevicesReport() });
+        });
         _app.MapPost("/api/admin/context/trace", (ContextTraceRequest? request) =>
         {
             ContextTrace.Enabled = request?.Enabled ?? !ContextTrace.Enabled;
@@ -1070,34 +1158,28 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
                 foreach (var session in _sessions.Values)
                 {
                     if (session.IsPaused || session.Socket.State != System.Net.WebSockets.WebSocketState.Open) continue;
-                    // E4: a slow phone skips late telemetry frames instead of queueing them.
-                    if (Interlocked.CompareExchange(ref session.Sending, 1, 0) != 0) continue;
-                    try
+                    var modeId = session.IsV2 ? _context.SnapshotFor(session.DeviceId)?.ModeId ?? cfg.DefaultModeId : cfg.DefaultModeId;
+                    var filtered = session.IsV2 ? FilterMetrics(metrics, cfg, modeId) : metrics;
+                    var payload = JsonSerializer.Serialize(new
                     {
-                        var modeId = session.IsV2 ? _context.SnapshotFor(session.DeviceId)?.ModeId ?? cfg.DefaultModeId : cfg.DefaultModeId;
-                        var filtered = session.IsV2 ? FilterMetrics(metrics, cfg, modeId) : metrics;
-                        var payload = JsonSerializer.Serialize(new
-                        {
-                            v = session.IsV2 ? 3 : 1,
-                            t = "telemetry",
-                            d = new { ts, m = filtered }
-                        }, ConfigService.JsonOptions);
-                        await SendSessionAsync(session, payload, CancellationToken.None);
+                        v = session.IsV2 ? 3 : 1,
+                        t = "telemetry",
+                        d = new { ts, m = filtered }
+                    }, ConfigService.JsonOptions);
 
-                        if (media is not null)
-                        {
-                            var mediaPayload = JsonSerializer.Serialize(new
-                            {
-                                v = 3,
-                                t = "media.state",
-                                d = media
-                            }, ConfigService.JsonOptions);
-                            await SendSessionAsync(session, mediaPayload, CancellationToken.None);
-                        }
-                    }
-                    finally
+                    // The writer queue keeps at most one telemetry frame pending; a
+                    // slow phone loses sensor frames but never a context change (J7).
+                    SendSession(session, payload, OutboundKind.Telemetry, "telemetry");
+
+                    if (media is not null)
                     {
-                        Interlocked.Exchange(ref session.Sending, 0);
+                        var mediaPayload = JsonSerializer.Serialize(new
+                        {
+                            v = 3,
+                            t = "media.state",
+                            d = media
+                        }, ConfigService.JsonOptions);
+                        SendSession(session, mediaPayload, OutboundKind.Telemetry, "media.state");
                     }
                 }
             }
@@ -1374,6 +1456,33 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
         }
     }
 
+    private object WatcherReport()
+    {
+        var stats = _foregroundWatcher.Stats;
+        return new
+        {
+            hookInstalled = stats.HookInstalled,
+            events = stats.Events,
+            lastEventAt = stats.LastEventAt,
+            pollFallback = stats.PollFallback,
+            lastError = stats.LastError
+        };
+    }
+
+    private object[] DevicesReport() => _sessions.Values.Select(session => new
+    {
+        deviceId = session.DeviceId,
+        connection = session.ConnId,
+        clientVersion = session.ClientVersion,
+        caps = session.Caps,
+        contextCap = session.ContextCap,
+        queue = session.Outbox.Depth,
+        droppedTelemetry = session.Outbox.DroppedTelemetry,
+        sent = session.Outbox.Sent,
+        lastAck = session.LastAck,
+        context = _context.SnapshotFor(session.DeviceId)
+    }).ToArray();
+
     private object BuildWelcomePayload(bool inlineIcons = false, string? deviceId = null, bool legacy = false)
     {
         var cfg = _config.Read();
@@ -1412,6 +1521,7 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
             },
             media,
             serverVersion = AppVersion,
+            epoch = _context.Epoch,
             serverId = host.ServerId,
             pcName = host.PcName,
             pcColor = host.PcColor,
@@ -1470,12 +1580,15 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
 
             if (_sessions.TryRemove(session.DeviceId, out var previousSession)) { try { previousSession.Socket.Abort(); } catch { } }
             _sessions[session.DeviceId] = session;
+            session.Writer = Task.Run(() => RunWriterAsync(session, _stop.Token));
             var storedDevice = _config.FindDeviceById(session.DeviceId);
             _context.Attach(session.DeviceId, storedDevice?.ActiveModeId);
 
             var welcome = JsonSerializer.Serialize(new { v = 2, t = "welcome", id = (string?)null, d = BuildWelcomePayload(inlineIcons: true, deviceId: session.DeviceId) }, ConfigService.JsonOptions);
-            await SendSessionAsync(session, welcome, context.RequestAborted);
+            // The welcome is frame #1 on the wire: the client verifies the MAC with it.
+            SendSession(session, welcome, OutboundKind.Control, "welcome");
             _config.UpdateDevice(session.DeviceId, device => device with { LastSeen = DateTimeOffset.UtcNow, Transport = "lan" });
+            AppLog.Info($"Conexión v3: {session.DeviceId} ({session.ClientVersion}) caps=[{string.Join(",", session.Caps)}] conn={session.ConnId}");
 
             while (socket.State == System.Net.WebSockets.WebSocketState.Open && !context.RequestAborted.IsCancellationRequested)
             {
@@ -1527,6 +1640,7 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
                 _sessions.TryRemove(session.DeviceId, out _);
                 _context.Detach(session.DeviceId);
             }
+            session?.Outbox.Complete();
         }
     }
 
@@ -1583,6 +1697,8 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
         }
         var deviceId = ReadString(data, "deviceId");
         var nonceC = ReadString(data, "nonceC");
+        var clientVersion = ReadString(data, "clientVersion") ?? "";
+        var clientBuild = ReadString(data, "build") ?? "";
         var caps = data.TryGetProperty("caps", out var capsElement) && capsElement.ValueKind == JsonValueKind.Array
             ? capsElement.EnumerateArray().Select(item => item.GetString() ?? "").ToList()
             : [];
@@ -1623,6 +1739,8 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
             Socket = socket,
             IsV2 = true,
             ContextCap = caps.Contains("context", StringComparer.OrdinalIgnoreCase),
+            Caps = caps,
+            ClientVersion = string.IsNullOrWhiteSpace(clientBuild) ? clientVersion : $"{clientVersion} ({clientBuild})",
             Outbound = new SignedChannel(sessionKey, "s2c"),
             Inbound = new SignedChannel(sessionKey, "c2s")
         };
@@ -1648,9 +1766,23 @@ internal sealed class LocalServer : IAsyncDisposable, IDisposable
             case "ping":
                 return new { v = 2, t = "pong", id, d = hasData ? data : default };
 
+            case "context.ack":
+            {
+                var ack = ContextProtocol.ParseAck(root);
+                session.LastAck = ack;
+                var epochMatch = _context.Ack(session.DeviceId, ack);
+                ContextTrace.Write(
+                    session.LastContextCorr,
+                    "E4 ack",
+                    $"device={session.DeviceId} conn={session.ConnId} epoch={ack.Epoch} seq={ack.Seq} applied={ack.Applied.ToString().ToLowerInvariant()} board={ack.BoardId} mode={ack.ModeId} reason={ack.Reason ?? ""} epochMatch={epochMatch.ToString().ToLowerInvariant()}",
+                    ack.Applied && epochMatch);
+                return null;
+            }
+
             case "mode.set":
             {
                 var modeId = hasData ? ReadString(data, "modeId") : null;
+                ContextTrace.Write(ContextTrace.NextCorr(), "E2 mode.set", $"device={session.DeviceId} conn={session.ConnId} mode={modeId}");
                 var cfg = _config.Read();
                 if (string.IsNullOrWhiteSpace(modeId) || cfg.Modes.All(mode => mode.Id != modeId))
                 {
@@ -2618,5 +2750,6 @@ internal sealed record ModePreviewRequest(string? ModeId);
 internal sealed record AlertTestRequest(string? Severity, string? Text, string? Metric, double? Value);
 internal sealed record MediaSourceRequest(string? Source);
 internal sealed record ContextTraceRequest(bool? Enabled);
+internal sealed record SimulateContextRequest(string? Process);
 internal sealed record SpotifyClientIdRequest(string? ClientId);
 internal sealed record SpotifyCommandRequest(string? Command);

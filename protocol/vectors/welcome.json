@@ -1,0 +1,21 @@
+{
+  "description": "The context-bearing part of the welcome. The app resets lastSeq on every welcome and adopts this epoch.",
+  "v": 2,
+  "t": "welcome",
+  "id": null,
+  "d": {
+    "serverVersion": "2.0.0",
+    "epoch": "e1a2b3c4",
+    "activeBoardId": "vscode",
+    "activeModeId": "mode_creation",
+    "context": {
+      "seq": 41,
+      "boardId": "vscode",
+      "modeId": "mode_creation",
+      "process": "code.exe",
+      "reason": "app",
+      "pinned": false,
+      "epoch": "e1a2b3c4"
+    }
+  }
+}

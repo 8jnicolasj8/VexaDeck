@@ -3,6 +3,7 @@ import type {
   AppConfig,
   AppInfo,
   AudioDevice,
+  ContextLive,
   ContextReport,
   DeviceConfig,
   HealthInfo,
@@ -42,6 +43,12 @@ export const api = {
     }),
   telemetry: () => request<Record<string, number>>('/api/admin/telemetry'),
   context: () => request<ContextReport>('/api/admin/context'),
+  contextLive: () => request<ContextLive>('/api/admin/context/live'),
+  simulateContext: (process: string) =>
+    request<{ ok: boolean; process: string; epoch: string }>('/api/admin/context/simulate', {
+      method: 'POST',
+      body: JSON.stringify({ process }),
+    }),
   setContextTrace: (enabled: boolean) =>
     request<{ ok: boolean; enabled: boolean; path: string }>('/api/admin/context/trace', {
       method: 'POST',

@@ -3,6 +3,135 @@ import { t } from '../lib/i18n';
 import { useStudio } from '../lib/store';
 import { api } from '../lib/api';
 import { Button, Card, Field, Label, SectionHeader, Select, TextInput, Toggle } from '../ui/atoms';
+import type { ContextLive } from '../lib/types';
+
+const stageColor: Record<string, string> = {
+  E1: 'var(--vd-ok)',
+  E2: 'var(--accent)',
+  E3: '#8b5cf6',
+  E4: 'var(--vd-ok)',
+};
+
+function ContextLiveCard({
+  live,
+  process,
+  processes,
+  onProcess,
+  onSimulate,
+}: {
+  live: ContextLive | null;
+  process: string;
+  processes: string[];
+  onProcess: (value: string) => void;
+  onSimulate: () => void;
+}) {
+  const stale = (live?.devices ?? []).filter((device) => !device.contextCap);
+  const options = (processes.length > 0 ? processes : ['code.exe', 'chrome.exe', 'spotify.exe']).map((value) => ({
+    value,
+    label: value,
+  }));
+
+  return (
+    <Card>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <Label>{t('system.liveContext')}</Label>
+          <p className="mt-1 text-[11px] text-[var(--vd-muted)]">{t('system.liveContextBody')}</p>
+        </div>
+        <div className="flex items-end gap-2">
+          <div className="w-[180px]">
+            <Select value={process} onChange={onProcess} options={options} />
+          </div>
+          <Button onClick={onSimulate}>{t('system.liveSimulate')}</Button>
+        </div>
+      </div>
+
+      {!live ? (
+        <div className="mt-3 text-[10px] text-[var(--vd-muted)]">{t('system.disconnected')}</div>
+      ) : (
+        <>
+          <div className="mono mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[10px] text-[var(--vd-muted)]">
+            <span>epoch {live.epoch}</span>
+            <span>
+              {t('system.liveHook')}: {live.watcher.hookInstalled ? t('system.liveYes') : t('system.liveNo')} ·{' '}
+              {t('system.liveEvents')} {live.watcher.events}
+            </span>
+            <span>
+              {t('system.livePoll')}: {live.watcher.pollFallback ? t('system.liveYes') : t('system.liveNo')}
+            </span>
+            <span>
+              {t('system.liveTrace')}: {live.trace ? t('system.liveYes') : t('system.liveNo')}
+            </span>
+            {live.watcher.lastError ? <span style={{ color: 'var(--vd-danger)' }}>{live.watcher.lastError}</span> : null}
+          </div>
+
+          {stale.length > 0 ? (
+            <div className="mt-2 rounded-lg border border-[var(--vd-danger)] px-3 py-2 text-[10px]" style={{ color: 'var(--vd-danger)' }}>
+              {t('system.liveStaleDevice', { count: stale.length })}
+            </div>
+          ) : null}
+
+          <div className="mt-3 grid gap-2 lg:grid-cols-2">
+            {live.devices.length === 0 ? (
+              <div className="text-[10px] text-[var(--vd-muted)]">{t('system.liveNoDevices')}</div>
+            ) : (
+              live.devices.map((device) => (
+                <div key={device.deviceId} className="rounded-lg border border-[var(--vd-hairline)] p-2 text-[10px]">
+                  <div className="mono" style={{ color: 'var(--vd-text)' }}>
+                    {device.deviceId} · conn {device.connection}
+                  </div>
+                  <div className="mono text-[var(--vd-muted)]">
+                    {t('system.liveVersion')}: {device.clientVersion || t('system.liveUnknown')} · caps:{' '}
+                    {device.caps.join(',') || '—'}
+                  </div>
+                  <div className="mono text-[var(--vd-muted)]">
+                    {t('system.liveQueue')}: {device.queue} · {t('system.liveDropped')}: {device.droppedTelemetry}
+                  </div>
+                  <div className="mono text-[var(--vd-muted)]">
+                    {t('system.liveAck')}:{' '}
+                    {device.lastAck
+                      ? `seq ${device.lastAck.seq} · ${device.lastAck.applied ? 'applied' : 'descartado'}${device.lastAck.reason ? ` · ${device.lastAck.reason}` : ''}`
+                      : '—'}
+                  </div>
+                  <div className="mono" style={{ color: 'var(--vd-text-2)' }}>
+                    {device.context
+                      ? `${device.context.boardId} · ${device.context.modeId} · seq ${device.context.seq} (${device.context.reason})`
+                      : '—'}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          <div className="mt-3 max-h-[220px] space-y-0.5 overflow-y-auto border-t border-[var(--vd-hairline)] pt-2">
+            {live.events.length === 0 ? (
+              <div className="text-[10px] text-[var(--vd-muted)]">{t('system.liveNoEvents')}</div>
+            ) : (
+              live.events
+                .slice()
+                .reverse()
+                .map((event, index) => (
+                  <div key={`${event.at}-${event.corr}-${index}`} className="mono flex gap-2 text-[10px]">
+                    <span className="text-[var(--vd-muted)]">{new Date(event.at).toLocaleTimeString('es-AR')}</span>
+                    <span
+                      className="w-[52px] shrink-0"
+                      style={{ color: stageColor[event.stage.slice(0, 2)] ?? 'var(--vd-muted)' }}
+                    >
+                      {event.stage}
+                    </span>
+                    <span style={{ color: event.ok ? 'var(--vd-text-2)' : 'var(--vd-danger)' }}>
+                      {event.corr ? `corr ${event.corr} ` : ''}
+                      {event.text}
+                    </span>
+                  </div>
+                ))
+            )}
+          </div>
+        </>
+      )}
+    </Card>
+  );
+}
 
 export function SystemSection() {
   const { config, overview, update, toast, log, online, load } = useStudio();
@@ -12,6 +141,29 @@ export function SystemSection() {
   const [startup, setStartup] = useState<boolean | null>(null);
   const [trace, setTrace] = useState<boolean | null>(null);
   const [tracePath, setTracePath] = useState('');
+  const [live, setLive] = useState<ContextLive | null>(null);
+  const [simulate, setSimulate] = useState('code.exe');
+
+  // The live panel polls the Core: one timeline for E1 → E4.
+  useEffect(() => {
+    let alive = true;
+    const load = () => {
+      void api
+        .contextLive()
+        .then((next) => {
+          if (alive) setLive(next);
+        })
+        .catch(() => {
+          if (alive) setLive(null);
+        });
+    };
+    load();
+    const timer = window.setInterval(load, 2000);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, []);
 
   useEffect(() => {
     void api
@@ -208,6 +360,23 @@ export function SystemSection() {
             </div>
           </div>
         </Card>
+      </div>
+
+      <div className="mt-4">
+        <ContextLiveCard
+          live={live}
+          process={simulate}
+          onProcess={setSimulate}
+          processes={Array.from(new Set((config.appMap ?? []).flatMap((rule) => rule.processes)))}
+          onSimulate={async () => {
+            try {
+              await api.simulateContext(simulate);
+              toast(t('system.liveSimulated', { process: simulate }), 'ok');
+            } catch {
+              toast(t('system.disconnected'), 'danger');
+            }
+          }}
+        />
       </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-2">

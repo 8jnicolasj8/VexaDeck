@@ -207,6 +207,19 @@ data class ContextState(
     val process: String? = null,
     val reason: String? = null,
     val pinned: Boolean = false,
+    /** Core session id: a new epoch resets `seq`, so old frames are not "newer". */
+    val epoch: String = "",
+)
+
+/** E4: what the phone drew (or why it discarded the frame). */
+@Serializable
+data class ContextAck(
+    val seq: Int = 0,
+    val epoch: String = "",
+    val applied: Boolean = false,
+    val boardId: String = "",
+    val modeId: String = "",
+    val reason: String? = null,
 )
 
 @Serializable
@@ -229,6 +242,8 @@ data class Welcome(
     val activeProcessTitle: String = "",
     val configRevision: Int = 0,
     val serverVersion: String = "",
+    /** Identifies the running Core; changes on restart (J10). */
+    val epoch: String = "",
 )
 
 /** One process with a live audio session on the PC (the mixer rows). */

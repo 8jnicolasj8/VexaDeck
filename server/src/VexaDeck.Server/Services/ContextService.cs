@@ -10,7 +10,11 @@ internal sealed class ContextService
     private readonly ConfigService _config;
     private readonly object _lock = new();
     private readonly Dictionary<string, DeviceContextState> _devices = new(StringComparer.Ordinal);
+    private readonly string _epoch = Guid.NewGuid().ToString("N")[..8];
     private string? _process;
+
+    /// <summary>Identifies this Core session; the phone resets `lastSeq` when it changes (J10).</summary>
+    public string Epoch => _epoch;
 
     /// <summary>Fired outside the lock: deviceId, new snapshot, previous snapshot (null on attach).</summary>
     public event Action<string, ContextSnapshot, ContextSnapshot?>? ContextChanged;
@@ -67,9 +71,14 @@ internal sealed class ContextService
     /// A new foreground app. Returns the changes that must be pushed; transient
     /// windows (taskbar, Alt-Tab, search) are ignored and never touch a device.
     /// </summary>
-    public IReadOnlyList<(string DeviceId, ContextSnapshot Snapshot, ContextSnapshot Previous)> OnForeground(string? process, string? windowClass = null)
+    public IReadOnlyList<(string DeviceId, ContextSnapshot Snapshot, ContextSnapshot Previous)> OnForeground(string? process, string? windowClass = null, string? corr = null)
     {
-        if (ContextResolver.IsTransient(process, windowClass)) return [];
+        if (ContextResolver.IsTransient(process, windowClass))
+        {
+            ContextTrace.Write(corr ?? "", "E1 normalized", $"process={ContextResolver.Normalize(process)} ignored=true");
+            return [];
+        }
+        ContextTrace.Write(corr ?? "", "E1 normalized", $"process={ContextResolver.Normalize(process)} ignored=false");
 
         var changes = new List<(string, ContextSnapshot, ContextSnapshot)>();
         lock (_lock)
@@ -77,6 +86,7 @@ internal sealed class ContextService
             var normalized = ContextResolver.Normalize(process);
             _process = normalized;
             var cfg = _config.Read();
+            var id = corr ?? "";
 
             foreach (var (deviceId, state) in _devices)
             {
@@ -84,6 +94,7 @@ internal sealed class ContextService
                 if (state.ManualLock is { } manual && manual.ProcessAtLock != normalized) state.ManualLock = null;
 
                 var resolved = ContextResolver.Resolve(cfg, normalized, state);
+                state.Corr = id;
                 if (Apply(state, resolved) is { } previous)
                 {
                     changes.Add((deviceId, Snapshot(state, resolved), previous));
@@ -112,6 +123,7 @@ internal sealed class ContextService
             }
 
             state.ManualLock = new ManualModeLock(modeId, _process);
+            state.Corr = ContextTrace.NextCorr();
             var resolved = ContextResolver.Resolve(cfg, _process, state);
             previous = Apply(state, resolved);
             snapshot = Snapshot(state, resolved);
@@ -132,10 +144,9 @@ internal sealed class ContextService
             var cfg = _config.Read();
             if (!string.IsNullOrWhiteSpace(boardId) && cfg.Boards.All(board => board.Id != boardId)) return null;
 
-            previous = state.LastSent is { } last
-                ? new ContextSnapshot(state.Seq, last.BoardId, last.ModeId, last.Process, last.Reason, last.Pinned)
-                : null;
+            previous = state.LastSent is { } last ? Snapshot(state, last) : null;
             state.PinnedBoardId = string.IsNullOrWhiteSpace(boardId) ? null : boardId;
+            state.Corr = ContextTrace.NextCorr();
             var resolved = ContextResolver.Resolve(cfg, _process, state);
             state.LastSent = resolved;
             state.ActiveBoardId = resolved.BoardId;
@@ -160,7 +171,7 @@ internal sealed class ContextService
             if (cfg.Boards.All(board => board.Id != boardId)) return null;
             state.PinnedBoardId = null;
             ApplyBoard(state, cfg, boardId, changes, deviceId);
-            if (state.LastSent is { } last) snapshot = new ContextSnapshot(state.Seq, last.BoardId, last.ModeId, last.Process, last.Reason, last.Pinned);
+            if (state.LastSent is { } last) snapshot = Snapshot(state, last);
         }
         if (changes.Count > 0) Publish(changes);
         return snapshot;
@@ -239,6 +250,14 @@ internal sealed class ContextService
         if (Apply(state, resolved) is { } previous) changes.Add((deviceId, Snapshot(state, resolved), previous));
     }
 
+    /// <summary>E4: the phone confirms what it drew, or why it discarded the frame.</summary>
+    public bool Ack(string deviceId, ContextAck ack)
+    {
+        // The trace line itself is written by the server, which also knows the
+        // corr and connection of the frame being confirmed.
+        return string.IsNullOrEmpty(ack.Epoch) || ack.Epoch == _epoch;
+    }
+
     /// <summary>Stores the new context; returns the previous snapshot when something changed.</summary>
     private static ContextSnapshot? Apply(DeviceContextState state, ResolvedContext resolved)
     {
@@ -261,8 +280,12 @@ internal sealed class ContextService
         return previous;
     }
 
-    private static ContextSnapshot Snapshot(DeviceContextState state, ResolvedContext resolved) =>
-        new(state.Seq, resolved.BoardId, resolved.ModeId, resolved.Process, resolved.Reason, resolved.Pinned);
+    private ContextSnapshot Snapshot(DeviceContextState state, ResolvedContext resolved) =>
+        new(state.Seq, resolved.BoardId, resolved.ModeId, resolved.Process, resolved.Reason, resolved.Pinned)
+        {
+            Epoch = _epoch,
+            Corr = state.Corr
+        };
 
     private void Publish(List<(string DeviceId, ContextSnapshot Snapshot, ContextSnapshot Previous)> changes)
     {

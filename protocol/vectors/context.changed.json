@@ -1,0 +1,15 @@
+{
+  "description": "Shared contract C# ↔ Kotlin. The server serializes this exact frame; the app parses it with the real deserializer. One field rename on either side breaks a test.",
+  "v": 3,
+  "t": "context.changed",
+  "id": null,
+  "d": {
+    "seq": 42,
+    "boardId": "vscode",
+    "modeId": "mode_creation",
+    "process": "code.exe",
+    "reason": "app",
+    "pinned": false,
+    "epoch": "e1a2b3c4"
+  }
+}

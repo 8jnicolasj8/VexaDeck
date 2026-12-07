@@ -77,3 +77,9 @@ Requiere el APK nuevo instalado en el celular y el Core compilado. Con `--trace-
 
 > Nota: el servidor no se puede probar con un teléfono real desde este entorno. Los tests cubren la
 > decisión y la secuencia de mensajes; los 5 pasos anteriores quedan para la prueba en hardware.
+
+## Ronda 2
+
+El fallo en el dispositivo se continuó en `DIAGNOSTICO-CONTEXTO-R2.md`: traza por etapas con
+`corrId`, `context.ack`, `epoch`, panel “Contexto en vivo” y `tools/context-selftest.ps1`.
+Los 5 pasos de esta sección se retoman recién cuando el autotest dé PASS en las cuatro etapas.

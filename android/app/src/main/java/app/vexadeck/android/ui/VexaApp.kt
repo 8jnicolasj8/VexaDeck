@@ -19,11 +19,14 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -41,6 +44,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.vexadeck.android.data.AlertEvent
+import app.vexadeck.android.net.ContextDiagnostics
 import app.vexadeck.android.net.LinkState
 import app.vexadeck.android.ui.components.DotGrid
 import app.vexadeck.android.ui.components.Label
@@ -121,6 +126,11 @@ fun VexaApp(vm: VexaViewModel) {
 
         var showUtilities by remember { mutableStateOf(false) }
         var showSettings by remember { mutableStateOf(false) }
+        var showDiagnostics by remember { mutableStateOf(false) }
+        // Ajustes → Diagnóstico, and the shortcut: five taps on the PC chip.
+        var pcTaps by remember { mutableLongStateOf(0L) }
+        var pcTapCount by remember { mutableIntStateOf(0) }
+        val diagnostics by vm.diagnostics.collectAsStateWithLifecycle()
         val pager = rememberPagerState(pageCount = { 2 })
         val scope = rememberCoroutineScope()
         val snackbar = remember { SnackbarHostState() }
@@ -165,6 +175,16 @@ fun VexaApp(vm: VexaViewModel) {
                     onMode = { vm.setMode(it) },
                     onUtilities = { showUtilities = !showUtilities },
                     onSettings = { showSettings = true },
+                    onPcTap = {
+                        val now = System.currentTimeMillis()
+                        pcTapCount = if (now - pcTaps < 2000) pcTapCount + 1 else 1
+                        pcTaps = now
+                        if (pcTapCount >= 5) {
+                            pcTapCount = 0
+                            showDiagnostics = true
+                            showSettings = true
+                        }
+                    },
                 )
 
                 HorizontalPager(
@@ -248,7 +268,9 @@ fun VexaApp(vm: VexaViewModel) {
                     version = welcome?.serverVersion ?: "",
                     online = status.state == LinkState.Connected,
                     latency = status.latencyMs,
-                    onClose = { showSettings = false },
+                    diagnostics = diagnostics,
+                    openDiagnostics = showDiagnostics,
+                    onClose = { showSettings = false; showDiagnostics = false },
                     onResync = { vm.resync() },
                     onReconnect = { vm.reconnect() },
                     onPairAnother = { vm.disconnect() },
@@ -301,6 +323,7 @@ private fun TopBar(
     onMode: (String) -> Unit,
     onUtilities: () -> Unit,
     onSettings: () -> Unit,
+    onPcTap: () -> Unit,
 ) {
     Row(
         Modifier
@@ -310,7 +333,12 @@ private fun TopBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        PcChip(name = pcName, color = pcColor, online = online)
+        PcChip(
+            name = pcName,
+            color = pcColor,
+            online = online,
+            modifier = Modifier.pointerInput(Unit) { detectTapGestures { onPcTap() } },
+        )
 
         if (modes.isNotEmpty() && page == 0) {
             SegmentedModes(modes = modes, activeId = activeModeId, accent = accent, onSelect = onMode)
@@ -554,12 +582,16 @@ private fun SettingsPanel(
     version: String,
     online: Boolean,
     latency: Int?,
+    diagnostics: ContextDiagnostics,
+    openDiagnostics: Boolean,
     onClose: () -> Unit,
     onResync: () -> Unit,
     onReconnect: () -> Unit,
     onPairAnother: () -> Unit,
     onForget: (app.vexadeck.android.data.PairedHost) -> Unit,
 ) {
+    var showDiag by remember { mutableStateOf(openDiagnostics) }
+    LaunchedEffect(openDiagnostics) { if (openDiagnostics) showDiag = true }
     Box(
         Modifier
             .fillMaxSize()
@@ -595,6 +627,13 @@ private fun SettingsPanel(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SmallAction("Reconectar", VexaColors.Text2) { onReconnect() }
                 SmallAction("Re-sincronizar", VexaColors.Text2) { onResync() }
+                SmallAction(if (showDiag) "Ocultar diagnóstico" else "Diagnóstico", VexaColors.Text2) {
+                    showDiag = !showDiag
+                }
+            }
+
+            if (showDiag) {
+                DiagnosticsSection(diagnostics)
             }
 
             Label("PCs emparejadas")
@@ -642,6 +681,48 @@ private fun SettingsPanel(
         }
     }
 }
+
+@Composable
+private fun DiagnosticsSection(diagnostics: ContextDiagnostics) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(max = 240.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(VexaColors.Surface2)
+            .verticalScroll(rememberScrollState())
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Label("Contexto en vivo")
+        DiagRow("App", diagnostics.clientVersion.ifBlank { "—" })
+        DiagRow("Core", diagnostics.serverVersion.ifBlank { "—" })
+        DiagRow("Caps", if (diagnostics.caps.isEmpty()) "—" else diagnostics.caps.joinToString(","))
+        DiagRow("Epoch", diagnostics.epoch.ifBlank { "—" })
+        DiagRow("Último seq", diagnostics.lastSeq.toString())
+        DiagRow("Dibujando", "${diagnostics.lastBoardId.ifBlank { "—" }} · ${diagnostics.lastModeId.ifBlank { "—" }}")
+        DiagRow("Último context.changed", if (diagnostics.lastContextAt == 0L) "—" else clock(diagnostics.lastContextAt))
+        DiagRow("Último ack", diagnostics.lastAck.ifBlank { "—" })
+        Label("Últimos mensajes")
+        diagnostics.messages.reversed().forEach { message ->
+            DiagRow(clock(message.at), "${message.type} · ${message.result}")
+        }
+        if (diagnostics.messages.isEmpty()) {
+            Text("Sin mensajes todavía", color = VexaColors.Muted, fontSize = 9.sp)
+        }
+    }
+}
+
+@Composable
+private fun DiagRow(label: String, value: String) {
+    Row(Modifier.fillMaxWidth()) {
+        Text(label, color = VexaColors.Muted, fontSize = 9.sp, modifier = Modifier.width(120.dp))
+        Text(value, color = VexaColors.Text2, fontSize = 9.sp, fontFamily = GeistMono, maxLines = 2)
+    }
+}
+
+private fun clock(at: Long): String =
+    java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.getDefault()).format(java.util.Date(at))
 
 @Composable
 private fun SmallAction(label: String, color: Color, filled: Boolean = false, onClick: () -> Unit) {

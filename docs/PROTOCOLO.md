@@ -233,9 +233,10 @@ valide es la prueba de que la PC conoce la clave (autenticación mutua).
 
 | Dirección | `t` | `d` |
 |---|---|---|
-| S→C | `welcome` | agrega `serverId, pcName, pcColor, pcIcon, configRevision, protocol, caps` y `context` (ver abajo) |
-| C→S | `hello2` | `d.caps` incluye `"context"` cuando el cliente entiende el mensaje atómico |
-| S→C | `context.changed` | `{ seq, boardId, modeId, process, reason, pinned }` — botonera y modo en **un solo mensaje**; `seq` es monótono por dispositivo y el cliente descarta cualquier `seq` menor o igual al último aplicado |
+| S→C | `welcome` | agrega `serverId, pcName, pcColor, pcIcon, configRevision, protocol, caps`, `epoch` y `context` (ver abajo) |
+| C→S | `hello2` | `d.caps` incluye `"context"` cuando el cliente entiende el mensaje atómico; `clientVersion` y `build` identifican el APK instalado |
+| S→C | `context.changed` | `{ seq, boardId, modeId, process, reason, pinned, epoch }` — botonera y modo en **un solo mensaje**; `seq` es monótono por dispositivo dentro de un `epoch`, y el cliente descarta cualquier `seq` menor o igual al último aplicado |
+| C→S | `context.ack` | `{ seq, epoch, applied, boardId, modeId, reason? }` — el celular confirma lo que dibujó (E4) o por qué lo descartó (`seq viejo`, `id desconocido`, `error de parseo`). El servidor lo registra en la traza |
 | S→C | `config.updated` | agrega `configRevision` |
 | C→S | `resync` | `{}` — devuelve un `welcome` completo sin reautenticar |
 | C→S | `view` | `{ "active": true\|false }` — pausa telemetría de esa PC sin dejar de recibir alertas y cambios de perfil |
@@ -244,6 +245,19 @@ valide es la prueba de que la PC conoce la clave (autenticación mutua).
 | S→C | `audio.sessions` | `{ apps: [{ process, name, title, volume, muted, peak, active }] }` — una fila por proceso con sesión de audio en cualquier salida activa; se empuja cada segundo mientras hay un celular conectado |
 | C→S | `audio.sessions` | `{}` — pide el estado del mezclador al instante |
 | C→S | `audio.app` | `{ process, volume?, mute? }` — volumen 0-100 y/o silencio de esa app |
+
+### `epoch` y reinicio
+
+El `epoch` identifica la sesión del Core y cambia en cada arranque. El cliente
+adopta el `epoch` de cada `welcome` y reinicia su `lastSeq`; si llega un
+`context.changed` con otro `epoch`, lo acepta aunque su `seq` sea menor. Sin
+esto, reiniciar el Core dejaba al celular descartando todo como "viejo" (J10).
+
+### Vectores del contexto
+
+`protocol/vectors/context.changed.json`, `welcome.json` y `context.ack.json`
+son el contrato compartido: los tests de C# serializan y comparan, y los de
+Kotlin parsean el mismo archivo con el deserializador real de la app (J11).
 
 ### Vectores
 

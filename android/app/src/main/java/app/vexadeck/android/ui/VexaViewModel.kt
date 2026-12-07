@@ -41,6 +41,7 @@ class VexaViewModel(application: Application) : AndroidViewModel(application) {
     val clipboard = client.clipboard
     val foreground = client.foreground
     val audioApps = client.audioApps
+    val diagnostics = client.diagnostics
 
     private val _alerts = MutableStateFlow<List<AlertEvent>>(emptyList())
     val alerts: StateFlow<List<AlertEvent>> = _alerts.asStateFlow()

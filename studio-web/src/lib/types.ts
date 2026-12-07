@@ -99,6 +99,58 @@ export interface ContextInfo {
   process?: string | null;
   reason?: string | null;
   pinned: boolean;
+  epoch?: string;
+}
+
+/** E4: what the phone confirmed after drawing. */
+export interface ContextAck {
+  seq: number;
+  epoch: string;
+  applied: boolean;
+  boardId: string;
+  modeId: string;
+  reason?: string | null;
+}
+
+export interface ContextLiveEvent {
+  at: string;
+  corr: string;
+  stage: string;
+  text: string;
+  ok: boolean;
+}
+
+export interface ContextWatcherReport {
+  hookInstalled: boolean;
+  events: number;
+  lastEventAt: string | null;
+  pollFallback: boolean;
+  lastError: string | null;
+}
+
+export interface ContextLiveDevice {
+  deviceId: string;
+  connection: string;
+  clientVersion: string;
+  caps: string[];
+  contextCap: boolean;
+  queue: number;
+  droppedTelemetry: number;
+  sent: number;
+  lastAck: ContextAck | null;
+  context: ContextInfo | null;
+}
+
+/** GET /api/admin/context/live: E1 → E4 as it happens. */
+export interface ContextLive {
+  process: string | null;
+  trace: boolean;
+  tracePath: string;
+  epoch: string;
+  serverVersion: string;
+  watcher: ContextWatcherReport;
+  devices: ContextLiveDevice[];
+  events: ContextLiveEvent[];
 }
 
 export interface ContextReport {
